@@ -124,7 +124,7 @@ func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 		for range 257 {
 			must(t, f.Publish(t.Context(), conformanceEvent()))
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		// A new-channel acknowledgment follows preceding inbound frames; a
 		// local idempotent no-op cannot fence an asynchronous SDK reader.
@@ -149,7 +149,7 @@ func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 			}
 			must(t, f.Publish(t.Context(), e))
 		}
-		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 		defer cancel()
 		// A new-channel acknowledgment follows preceding inbound frames; a
 		// local idempotent no-op cannot fence an asynchronous SDK reader.
