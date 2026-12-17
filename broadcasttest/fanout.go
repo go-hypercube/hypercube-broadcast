@@ -78,8 +78,11 @@ func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 		cancel()
 		ctx, done := context.WithTimeout(t.Context(), time.Second)
 		defer done()
-		if _, err := s.Receive(ctx); err == nil {
-			t.Fatal("stale queued event after lifetime cancellation")
+		if _, err := s.Receive(ctx); err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("lifetime cancellation did not terminate session: %v", err)
+		}
+		if err := s.Subscribe(ctx, "after-lifetime"); err == nil || errors.Is(err, context.DeadlineExceeded) {
+			t.Fatalf("lifetime cancellation left membership changes usable: %v", err)
 		}
 		must(t, s.Close(ctx))
 		must(t, s.Close(ctx))
@@ -123,6 +126,11 @@ func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
+		// A new-channel acknowledgment follows preceding inbound frames; a
+		// local idempotent no-op cannot fence an asynchronous SDK reader.
+		if err := s.Subscribe(ctx, "broadcasttest:overflow-barrier"); err != nil && !errors.Is(err, broadcast.ErrSlowConsumer) {
+			t.Fatalf("overflow ingress barrier: %v", err)
+		}
 		if _, err := s.Receive(ctx); !errors.Is(err, broadcast.ErrSlowConsumer) {
 			t.Fatalf("want terminal count overflow, got %v", err)
 		}
@@ -143,6 +151,11 @@ func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 		}
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		defer cancel()
+		// A new-channel acknowledgment follows preceding inbound frames; a
+		// local idempotent no-op cannot fence an asynchronous SDK reader.
+		if err := s.Subscribe(ctx, "broadcasttest:overflow-barrier"); err != nil && !errors.Is(err, broadcast.ErrSlowConsumer) {
+			t.Fatalf("overflow ingress barrier: %v", err)
+		}
 		if _, err := s.Receive(ctx); !errors.Is(err, broadcast.ErrSlowConsumer) {
 			t.Fatalf("want aggregate byte overflow, got %v", err)
 		}
