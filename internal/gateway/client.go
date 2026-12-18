@@ -161,16 +161,7 @@ func (c *Client) Change(parent context.Context, add, remove []string) error {
 		return err
 	}
 	defer func() { c.policy <- struct{}{} }()
-	id, err := c.engine.authenticate(ctx, c.request)
-	if err == nil {
-		c.mu.Lock()
-		if id.Subject != c.identity.Subject {
-			err = stream.ErrUnauthenticated
-		} else {
-			c.identity = id
-		}
-		c.mu.Unlock()
-	}
+	id, err := c.authenticateLocked(ctx)
 	if err != nil {
 		cancel()
 		c.fail(err, "authentication_failed")
@@ -184,6 +175,9 @@ func (c *Client) Change(parent context.Context, add, remove []string) error {
 	err = c.engine.authorize(ctx, id, channels)
 	cancel()
 	if err != nil {
+		if !errors.Is(err, stream.ErrForbidden) {
+			c.fail(err, "policy_failed")
+		}
 		return err
 	}
 	c.mu.Lock()
