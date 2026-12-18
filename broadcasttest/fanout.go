@@ -18,6 +18,42 @@ import (
 // must fail (not skip) when their explicit test endpoint is configured.
 func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 	t.Helper()
+	t.Run("pre_submission_cancellation_has_no_effect", func(t *testing.T) {
+		f := ownedFanout(t, newFanout)
+		s := open(t, f, t.Context())
+		must(t, s.Subscribe(t.Context(), "room:1"))
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+		if _, err := f.Open(ctx); !errors.Is(err, context.Canceled) {
+			t.Fatal("canceled Open admitted", err)
+		}
+		e := conformanceEvent()
+		e.ID = "canceled"
+		if err := f.Publish(ctx, e); !errors.Is(err, context.Canceled) || errors.Is(err, broadcast.ErrSubmissionUncertain) {
+			t.Fatal("pre-submission cancellation misclassified", err)
+		}
+		e.ID = "after-cancel"
+		must(t, f.Publish(t.Context(), e))
+		if receive(t, s).ID != e.ID {
+			t.Fatal("canceled publication escaped")
+		}
+	})
+	t.Run("count_capacity_and_release", func(t *testing.T) {
+		f := ownedFanout(t, newFanout)
+		s := open(t, f, t.Context())
+		must(t, s.Subscribe(t.Context(), "room:1"))
+		for range 256 {
+			must(t, f.Publish(t.Context(), conformanceEvent()))
+		}
+		// A remote acknowledgment also fences the asynchronous ingress path.
+		must(t, s.Subscribe(t.Context(), "broadcasttest:full-barrier"))
+		_ = receive(t, s)
+		must(t, f.Publish(t.Context(), conformanceEvent()))
+		must(t, s.Subscribe(t.Context(), "broadcasttest:refill-barrier"))
+		for range 256 {
+			_ = receive(t, s)
+		}
+	})
 	t.Run("acknowledged_exact_idempotent_changes", func(t *testing.T) {
 		f := ownedFanout(t, newFanout)
 		s := open(t, f, t.Context())
