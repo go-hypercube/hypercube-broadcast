@@ -18,7 +18,7 @@ type command struct {
 	generation uint64
 }
 
-func (e *Engine) request(ctx context.Context, cmd command) error {
+func (e *Engine) request(parent context.Context, cmd command) error {
 	e.mu.Lock()
 	session := e.current
 	ready := session != nil && !e.closed && (cmd.reconcile || cmd.restore || e.health.State == stream.HealthConnected)
@@ -29,16 +29,22 @@ func (e *Engine) request(ctx context.Context, cmd command) error {
 		}
 		return broadcast.ErrUnavailable
 	}
+	// Queueing is part of the same operation budget. Link both the captured
+	// session and the originating client before waiting for the registry owner.
+	ctx, stopSession := linked(parent, session.life, e.options.OperationTimeout)
+	defer stopSession()
+	if cmd.client != nil {
+		child, stopClient := linked(ctx, cmd.client.life, e.options.OperationTimeout)
+		defer stopClient()
+		ctx = child
+	}
 	cmd.ctx = ctx
 	cmd.generation = session.generation
 	cmd.reply = make(chan error, 1)
 	select {
 	case e.commands <- cmd:
 	case <-ctx.Done():
-		if cmd.reconcile {
-			e.invalidate(session, ctx.Err())
-		}
-		return ctx.Err()
+		return e.cancelRequest(session, cmd, ctx.Err(), false)
 	case <-e.life.Done():
 		return broadcast.ErrClosed
 	}
@@ -46,16 +52,30 @@ func (e *Engine) request(ctx context.Context, cmd command) error {
 	case err := <-cmd.reply:
 		return err
 	case <-ctx.Done():
-		if cmd.reconcile {
-			e.invalidate(session, ctx.Err())
-		}
-		if cmd.client != nil {
-			cmd.client.fail(ctx.Err(), "change_canceled")
-		}
-		return ctx.Err()
+		return e.cancelRequest(session, cmd, ctx.Err(), true)
 	case <-e.life.Done():
 		return broadcast.ErrClosed
 	}
+}
+
+func (e *Engine) cancelRequest(s *session, cmd command, cause error, dispatched bool) error {
+	if cmd.client != nil {
+		cmd.client.fail(cause, "change_canceled")
+	}
+	// Once dispatched a mutation may be in flight; the actor still owns and
+	// joins that work. A failed cleanup wait must also fence its captured owner.
+	if dispatched || cmd.reconcile {
+		e.invalidate(s, cause)
+	}
+	if cmd.client != nil {
+		cmd.client.mu.Lock()
+		terminal := cmd.client.terminal
+		cmd.client.mu.Unlock()
+		// Session cancellation can race its reply. Preserve the already-committed
+		// backend/terminal classification rather than replacing it with Canceled.
+		return safe(cause, terminal)
+	}
+	return cause
 }
 
 // registry is the sole caller of backend mutation methods. It never holds
@@ -68,7 +88,27 @@ func (e *Engine) registry() {
 			return
 		case cmd := <-e.commands:
 			cmd.reply <- e.apply(cmd)
+		case <-e.reconcileWake:
+			e.reconcileDetached()
 		}
+	}
+}
+
+// reconcileDetached belongs to the registry owner, not a client transport or
+// policy callback. One pending wakeup bounds work while preserving prompt removal
+// even if that client's cleanup remains uncooperative.
+func (e *Engine) reconcileDetached() {
+	e.mu.Lock()
+	s := e.current
+	closed := e.closed
+	e.mu.Unlock()
+	if s == nil || closed {
+		return
+	}
+	ctx, cancel := context.WithTimeout(e.life, e.options.OperationTimeout)
+	defer cancel()
+	if err := e.apply(command{ctx: ctx, generation: s.generation, reconcile: true}); err != nil {
+		e.invalidate(s, err)
 	}
 }
 

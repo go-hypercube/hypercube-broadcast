@@ -86,10 +86,19 @@ func policyError(err error) error {
 	if err == nil {
 		return nil
 	}
+	if operational(err) {
+		return safe(broadcast.ErrUnavailable, err)
+	}
 	if errors.Is(err, stream.ErrUnauthenticated) || errors.Is(err, stream.ErrForbidden) {
 		return safe(err)
 	}
 	return safe(broadcast.ErrUnavailable, err)
+}
+
+// operational takes precedence over retained diagnostic denial causes. A panic
+// or timeout is not an authoritative authorization decision.
+func operational(err error) bool {
+	return errors.Is(err, broadcast.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded)
 }
 
 func (e *Engine) authenticate(ctx context.Context, r *http.Request) (stream.Identity, error) {

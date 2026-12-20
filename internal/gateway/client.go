@@ -77,13 +77,15 @@ func (c *Client) setFailureLocked(err error, reason string) {
 		c.bytes = 0
 		category := reason
 		switch {
+		case errors.Is(err, broadcast.ErrUnavailable):
+			category = "unavailable"
 		case errors.Is(err, stream.ErrUnauthenticated):
 			category = "unauthenticated"
 		case errors.Is(err, stream.ErrForbidden):
 			category = "forbidden"
 		case errors.Is(err, broadcast.ErrSlowConsumer):
 			category = "slow_consumer"
-		case errors.Is(err, broadcast.ErrUnavailable):
+		case operational(err) && reason != "expired":
 			category = "unavailable"
 		case errors.Is(err, broadcast.ErrClosed):
 			category = "closed"
@@ -102,13 +104,21 @@ func (e *Engine) detach(c *Client) {
 	if e.clients[c] {
 		delete(e.clients, c)
 		if c.registered {
+			removed := false
 			for ch := range c.members {
 				e.refs[ch]--
 				if e.refs[ch] == 0 {
 					delete(e.refs, ch)
+					removed = true
 				}
 			}
 			c.registered = false
+			if removed && !e.closed {
+				select {
+				case e.reconcileWake <- struct{}{}:
+				default:
+				}
+			}
 		}
 	}
 }
@@ -183,7 +193,7 @@ func (c *Client) Change(parent context.Context, add, remove []string) error {
 	err = c.engine.authorize(ctx, id, channels)
 	cancel()
 	if err != nil {
-		if !errors.Is(err, stream.ErrForbidden) {
+		if operational(err) || !errors.Is(err, stream.ErrForbidden) {
 			c.fail(err, "policy_failed")
 		}
 		return err

@@ -28,6 +28,7 @@ type Engine struct {
 	health          stream.Health
 	notifications   chan stream.Health
 	commands        chan command
+	reconcileWake   chan struct{} // one coalesced last-reference cleanup request, independent of client hooks.
 	ops, background sync.WaitGroup
 	joined          chan struct{}
 	parentStop      func() bool
@@ -52,11 +53,11 @@ func New(f broadcast.Fanout, o Options) (*Engine, error) {
 		return nil, err
 	}
 	life, cancel := context.WithCancel(context.Background())
-	return &Engine{options: o, fanout: f, life: life, cancel: cancel, generation: 1, refs: make(map[string]int), remote: make(map[string]bool), provisional: make(map[string]bool), clients: make(map[*Client]bool), subjects: make(map[string]int), health: stream.Health{State: stream.HealthStarting}, notifications: make(chan stream.Health, 1), commands: make(chan command), joined: make(chan struct{})}, nil
+	return &Engine{options: o, fanout: f, life: life, cancel: cancel, generation: 1, refs: make(map[string]int), remote: make(map[string]bool), provisional: make(map[string]bool), clients: make(map[*Client]bool), subjects: make(map[string]int), health: stream.Health{State: stream.HealthStarting}, notifications: make(chan stream.Health, 1), commands: make(chan command), reconcileWake: make(chan struct{}, 1), joined: make(chan struct{})}, nil
 }
 
 // Start establishes an initial empty session asynchronously and starts the one
-// registry/health ownership tree. Recovery scheduling is added in F11.
+// registry/health/recovery ownership tree.
 func (e *Engine) Start(parent context.Context) error {
 	e.mu.Lock()
 	defer e.mu.Unlock()

@@ -60,3 +60,9 @@ timeout bounds handshake work only. Finite HEAD probes create no persistent clie
 subscription or channel reference, and probe success grants no reservation for a
 later connection. Proxy origin/CORS policy is an explicit application decision;
 the default compares actual Host/TLS and ignores untrusted forwarded headers.
+
+Operational failure takes precedence over retained diagnostic causes. A callback
+panic or timeout remains unavailable/HTTP503 even when its cause unwraps to
+unauthenticated, forbidden or an input error. Causes remain available through
+errors.Is/As; they cannot turn an operational failure into an authoritative denial.
+Only a definitive dynamic-addition denial preserves the existing connection.

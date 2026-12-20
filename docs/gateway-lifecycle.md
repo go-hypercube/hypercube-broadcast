@@ -61,3 +61,12 @@ Cleanup uses bounded session Close attempts and retains the owner until an actua
 join succeeds. There is no detached timeout worker and no forced release of
 callback dependencies. Stop application admission/lifetime first, join gateways
 and transport handlers, then close the injected Fanout and application stores.
+
+Registry waiting starts its OperationTimeout budget before queueing and observes
+both client and captured-session lifetimes. Canceling a queued caller does not
+pretend to join an already executing mutation; that actor remains owned. Prior
+terminal/backend causes survive the context cancellation used to interrupt waits.
+Logical detach also queues one coalesced registry reconciliation immediately,
+independent of transport hooks and policy joins. Physical topic capacity is freed
+only after its unsubscribe acknowledgment; work-slot capacity stays reserved until
+client cleanup actually joins. A failed reconciliation fences that session.

@@ -3,6 +3,7 @@
 package httpgate
 
 import (
+	"context"
 	"errors"
 	"net/http"
 
@@ -23,6 +24,11 @@ func (e *requestError) Unwrap() error { return e.cause }
 func Status(err error) int {
 	if err == nil {
 		return 0
+	}
+	// Operational failure is authoritative; retained request/denial causes are
+	// diagnostics, not permission to turn a failed callback into a client error.
+	if errors.Is(err, broadcast.ErrUnavailable) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+		return http.StatusServiceUnavailable
 	}
 	var request *requestError
 	if errors.As(err, &request) {
