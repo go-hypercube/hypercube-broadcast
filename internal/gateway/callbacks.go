@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"sort"
-	"time"
 
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/stream"
@@ -78,7 +77,7 @@ func (c *Client) Check(parent context.Context, event *broadcast.Event) (stream.I
 		return stream.Identity{}, stream.ErrForbidden
 	}
 	id := c.identity
-	due := c.engine.options.Reauthorization != stream.ReauthorizeOnConnect && time.Since(c.lastCheck) >= c.engine.options.RecheckInterval
+	due := c.engine.options.Reauthorization != stream.ReauthorizeOnConnect && c.engine.options.clock.Now().Sub(c.lastCheck) >= c.engine.options.RecheckInterval
 	perEvent := event != nil && c.engine.options.Reauthorization == stream.ReauthorizeEveryEvent
 	channels := make([]string, 0, len(c.members))
 	if due {
@@ -106,7 +105,7 @@ func (c *Client) Check(parent context.Context, event *broadcast.Event) (stream.I
 	if c.terminal != nil {
 		err = c.terminal
 	} else if due {
-		c.lastCheck = time.Now()
+		c.lastCheck = c.engine.options.clock.Now()
 	}
 	c.mu.Unlock()
 	if err != nil {

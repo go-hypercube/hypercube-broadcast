@@ -27,6 +27,8 @@ type Options struct {
 	MaxEventBytes, ClientBufferEvents, ClientBufferBytes                                                int
 	MaxConnections, MaxConnectionsPerIdentity, MaxChannelsPerConnection, MaxActiveChannels, MaxURLBytes int
 	AllowEmptyChannels                                                                                  bool
+	clock                                                                                               timerClock // clock and random are private deterministic supervisor dependencies.
+	random                                                                                              func(int64) int64
 }
 
 // DefaultOptions does not install identity/authorization collaborators.
@@ -75,10 +77,18 @@ func normalize(o Options) (Options, error) {
 	if o.CheckOrigin == nil {
 		o.CheckOrigin = httpgate.CheckOrigin
 	}
+	if o.clock == nil {
+		o.clock = wallClock{}
+	} else if nilValue(o.clock) {
+		return o, broadcast.ErrInvalidOptions
+	}
+	if o.random == nil {
+		o.random = randomInt64
+	}
 	return o, nil
 }
 
-func nilFanout(f broadcast.Fanout) bool {
+func nilValue(f any) bool {
 	if f == nil {
 		return true
 	}

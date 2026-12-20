@@ -176,7 +176,7 @@ func (e *Engine) Admit(parent context.Context, r *http.Request, channels []strin
 		return nil, err
 	}
 	e.mu.Lock()
-	ready := e.current != nil && !e.closed
+	ready := e.current != nil && !e.closed && e.health.State == stream.HealthConnected
 	e.mu.Unlock()
 	if !ready {
 		return nil, broadcast.ErrUnavailable
@@ -213,7 +213,7 @@ func (e *Engine) Probe(parent context.Context, r *http.Request, channels []strin
 	}
 	e.mu.Lock()
 	defer e.mu.Unlock()
-	if e.current == nil || e.closed {
+	if e.current == nil || e.closed || e.health.State != stream.HealthConnected {
 		return broadcast.ErrUnavailable
 	}
 	if e.channelCapacityLocked(channelSet(channels)) > e.options.MaxActiveChannels {

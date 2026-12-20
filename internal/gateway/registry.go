@@ -13,6 +13,7 @@ type command struct {
 	target     map[string]bool
 	ctx        context.Context
 	reconcile  bool
+	restore    bool
 	reply      chan error
 	generation uint64
 }
@@ -20,7 +21,7 @@ type command struct {
 func (e *Engine) request(ctx context.Context, cmd command) error {
 	e.mu.Lock()
 	session := e.current
-	ready := session != nil && !e.closed
+	ready := session != nil && !e.closed && (cmd.reconcile || cmd.restore || e.health.State == stream.HealthConnected)
 	e.mu.Unlock()
 	if !ready {
 		if cmd.reconcile {
@@ -104,6 +105,9 @@ func (e *Engine) apply(cmd command) error {
 	ctx, cancel := linked(cmd.ctx, s.life, e.options.OperationTimeout)
 	e.mu.Unlock()
 	defer cancel()
+	if cmd.restore {
+		return e.restore(ctx, s)
+	}
 	if err := e.reconcile(ctx, s); err != nil {
 		return err
 	}
@@ -195,6 +199,64 @@ func (e *Engine) apply(cmd command) error {
 	c.mu.Unlock()
 	e.mu.Unlock()
 	return nil
+}
+
+// restore acknowledges the still-current desired references, then rechecks them
+// after every remote wait. Closing old clients can remove references while an
+// acknowledgment is pending; their abandoned topics are removed before ready.
+func (e *Engine) restore(ctx context.Context, s *session) error {
+	for {
+		if err := ctx.Err(); err != nil {
+			e.invalidate(s, err)
+			return safe(broadcast.ErrUnavailable, err)
+		}
+		e.mu.Lock()
+		if e.current != s || s.generation != e.generation || e.closed {
+			e.mu.Unlock()
+			return broadcast.ErrUnavailable
+		}
+		add, remove := []string{}, []string{}
+		for ch := range e.refs {
+			if !e.remote[ch] {
+				add = append(add, ch)
+			}
+		}
+		for ch := range e.remote {
+			if e.refs[ch] == 0 {
+				remove = append(remove, ch)
+			}
+		}
+		e.mu.Unlock()
+		if len(add) == 0 && len(remove) == 0 {
+			return nil
+		}
+		sort.Strings(add)
+		sort.Strings(remove)
+		if len(add) > 0 {
+			if err := s.sub.Subscribe(ctx, add...); err != nil {
+				e.invalidate(s, err)
+				return safe(broadcast.ErrUnavailable, err)
+			}
+		}
+		if len(remove) > 0 {
+			if err := s.sub.Unsubscribe(ctx, remove...); err != nil {
+				e.invalidate(s, err)
+				return safe(broadcast.ErrUnavailable, err)
+			}
+		}
+		e.mu.Lock()
+		if e.current != s {
+			e.mu.Unlock()
+			return broadcast.ErrUnavailable
+		}
+		for _, ch := range add {
+			e.remote[ch] = true
+		}
+		for _, ch := range remove {
+			delete(e.remote, ch)
+		}
+		e.mu.Unlock()
+	}
 }
 
 // reconcile releases acknowledged remote topics with no remaining logical owner.

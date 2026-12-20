@@ -3,7 +3,6 @@ package gateway
 import (
 	"context"
 	"sync"
-	"time"
 
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/stream"
@@ -45,7 +44,7 @@ type session struct {
 
 // New validates without I/O, workers, callbacks or collaborator ownership transfer.
 func New(f broadcast.Fanout, o Options) (*Engine, error) {
-	if nilFanout(f) {
+	if nilValue(f) {
 		return nil, broadcast.ErrInvalidOptions
 	}
 	o, err := normalize(o)
@@ -67,13 +66,16 @@ func (e *Engine) Start(parent context.Context) error {
 	if e.started {
 		return stream.ErrStarted
 	}
+	if err := parent.Err(); err != nil {
+		return err
+	}
 	e.started = true
 	e.parentDone = make(chan struct{})
 	e.parentStop = context.AfterFunc(parent, func() { defer close(e.parentDone); e.stop() })
 	e.background.Add(3)
 	go e.registry()
 	go e.healthWorker()
-	go e.establish()
+	go e.supervise()
 	e.healthLocked(stream.Health{State: stream.HealthStarting})
 	return nil
 }
@@ -86,91 +88,6 @@ func (e *Engine) begin() error {
 	}
 	e.ops.Add(1)
 	return nil
-}
-
-// Health is immediately readable while optional observers are slow.
-func (e *Engine) Health() stream.Health { e.mu.Lock(); defer e.mu.Unlock(); return e.health }
-
-// healthLocked queues one coalesced snapshot without invoking application code.
-func (e *Engine) healthLocked(h stream.Health) {
-	if e.closed && h.State != stream.HealthClosed {
-		return
-	}
-	e.health = h
-	select {
-	case <-e.notifications:
-	default:
-	}
-	select {
-	case e.notifications <- h:
-	default:
-	}
-}
-
-func (e *Engine) healthWorker() {
-	defer e.background.Done()
-	notify := func(h stream.Health) {
-		if e.options.OnHealth == nil {
-			return
-		}
-		ctx, cancel := context.WithTimeout(e.life, e.options.CallbackTimeout)
-		defer cancel()
-		defer func() { _ = recover() }()
-		e.options.OnHealth(ctx, h)
-	}
-	for {
-		select {
-		case h := <-e.notifications:
-			notify(h)
-		case <-e.life.Done():
-			select {
-			case h := <-e.notifications:
-				notify(h)
-			default:
-			}
-			return
-		}
-	}
-}
-
-func (e *Engine) establish() {
-	defer e.background.Done()
-	life, cancel := context.WithCancel(e.life)
-	sub, err := e.fanout.Open(life)
-	if err != nil {
-		cancel()
-		e.mu.Lock()
-		e.healthLocked(stream.Health{State: stream.HealthReconnecting})
-		e.mu.Unlock()
-		return
-	}
-	e.mu.Lock()
-	if e.closed || e.life.Err() != nil {
-		e.mu.Unlock()
-		cancel()
-		e.joinSubscription(sub)
-		return
-	}
-	s := &session{sub: sub, life: life, cancel: cancel, generation: e.generation, done: make(chan struct{})}
-	e.current = s
-	e.healthLocked(stream.Health{State: stream.HealthConnected})
-	e.background.Add(1)
-	go e.receive(s)
-	e.mu.Unlock()
-}
-
-// joinSubscription keeps ownership after individual bounded Close attempts.
-func (e *Engine) joinSubscription(s broadcast.Subscription) {
-	for {
-		ctx, cancel := context.WithTimeout(context.Background(), e.options.ShutdownTimeout)
-		err := s.Close(ctx)
-		cancel()
-		if err == nil {
-			return
-		}
-		timer := time.NewTimer(10 * time.Millisecond)
-		<-timer.C
-	}
 }
 
 func (e *Engine) receive(s *session) {
@@ -215,60 +132,33 @@ func (e *Engine) invalidate(s *session, cause error) {
 	e.generation++
 	clear(e.remote)
 	clear(e.provisional)
-	e.healthLocked(stream.Health{State: stream.HealthReconnecting})
-	clients := make([]*Client, 0, len(e.clients))
-	for c := range e.clients {
-		clients = append(clients, c)
+	err, reason := safe(broadcast.ErrUnavailable, cause), "reset"
+	if e.closed {
+		err = broadcast.ErrClosed
+		reason = "closed"
 	}
+	clients := e.endClientsLocked(err, reason)
+	e.healthLocked(stream.Health{State: stream.HealthReconnecting})
 	e.mu.Unlock()
 	s.cancel()
 	for _, c := range clients {
-		c.fail(safe(broadcast.ErrUnavailable, cause), "reset")
+		c.cancel()
 	}
 }
 
-func (e *Engine) stop() {
-	e.mu.Lock()
-	if e.closed {
-		e.mu.Unlock()
-		return
-	}
-	e.closed = true
-	e.healthLocked(stream.Health{State: stream.HealthClosed})
-	e.cancel()
+// endClientsLocked fences terminal priority and clears queues before readiness
+// changes become visible. It performs no callback, transport write or join.
+func (e *Engine) endClientsLocked(err error, reason string) []*Client {
 	clients := make([]*Client, 0, len(e.clients))
 	for c := range e.clients {
+		c.mu.Lock()
+		c.setFailureLocked(err, reason)
+		c.registered = false
+		c.provisional = nil
+		c.mu.Unlock()
 		clients = append(clients, c)
 	}
-	e.mu.Unlock()
-	for _, c := range clients {
-		c.fail(broadcast.ErrClosed, "closed")
-	}
-	go func() {
-		e.ops.Wait()
-		e.background.Wait()
-		if e.parentStop != nil && !e.parentStop() {
-			<-e.parentDone
-		}
-		close(e.joined)
-	}()
-}
-
-// Close uses the smaller caller/shutdown budget, retains unfinished ownership,
-// and never closes the injected Fanout. Repeated calls join the same cleanup.
-func (e *Engine) Close(parent context.Context) error {
-	e.stop()
-	ctx, cancel := context.WithTimeout(parent, e.options.ShutdownTimeout)
-	defer cancel()
-	select {
-	case <-e.joined:
-		return nil
-	default:
-	}
-	select {
-	case <-e.joined:
-		return nil
-	case <-ctx.Done():
-		return ctx.Err()
-	}
+	clear(e.clients)
+	clear(e.refs)
+	return clients
 }

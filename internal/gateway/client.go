@@ -19,32 +19,35 @@ type Termination struct{ Reason, Category string }
 // work. Engine registry state uses Engine.mu, client state uses mu; when both
 // are needed the order is Engine.mu then Client.mu. No callback runs locked.
 type Client struct {
-	engine               *Engine
-	request              *http.Request
-	reservation          *reservation
-	life                 context.Context
-	cancel               context.CancelFunc
-	stopEngine           func() bool
-	engineDone           chan struct{}
-	mu                   sync.Mutex
-	identity             stream.Identity
-	members, provisional map[string]bool
-	registered           bool
-	generation           uint64
-	terminal             error
-	termination          Termination
-	queue                []queuedEvent
-	bytes                int
-	notify               chan struct{}
-	policy               chan struct{}
-	operations           sync.WaitGroup
-	joined               chan struct{}
-	lastCheck            time.Time
+	engine                                         *Engine
+	request                                        *http.Request
+	reservation                                    *reservation
+	life                                           context.Context
+	cancel                                         context.CancelFunc
+	stopEngine                                     func() bool
+	engineDone                                     chan struct{}
+	mu                                             sync.Mutex
+	identity                                       stream.Identity
+	members, provisional                           map[string]bool
+	registered                                     bool
+	generation                                     uint64
+	terminal                                       error
+	termination                                    Termination
+	queue                                          []queuedEvent
+	bytes                                          int
+	notify                                         chan struct{}
+	policy                                         chan struct{}
+	operations                                     sync.WaitGroup
+	joined                                         chan struct{}
+	lastCheck                                      time.Time
+	interrupt                                      func() // interrupt is borrowed until its once-only invocation joins.
+	interruptInstalled, interruptStarted, finished bool
+	interruptDone                                  chan struct{}
 }
 
 func (e *Engine) newClient(r *http.Request, id stream.Identity, reserved *reservation) *Client {
 	life, cancel := context.WithTimeout(r.Context(), e.options.MaxConnectionLifetime)
-	c := &Client{engine: e, reservation: reserved, life: life, cancel: cancel, identity: id, members: make(map[string]bool), notify: make(chan struct{}, 1), policy: make(chan struct{}, 1), joined: make(chan struct{}), engineDone: make(chan struct{}), lastCheck: time.Now()}
+	c := &Client{engine: e, reservation: reserved, life: life, cancel: cancel, identity: id, members: make(map[string]bool), notify: make(chan struct{}, 1), policy: make(chan struct{}, 1), joined: make(chan struct{}), engineDone: make(chan struct{}), lastCheck: e.options.clock.Now()}
 	c.request = r.Clone(life)
 	c.policy <- struct{}{}
 	c.stopEngine = context.AfterFunc(e.life, func() { defer close(c.engineDone); cancel() })
@@ -60,6 +63,14 @@ func (e *Engine) newClient(r *http.Request, id stream.Identity, reserved *reserv
 
 func (c *Client) fail(err error, reason string) {
 	c.mu.Lock()
+	c.setFailureLocked(err, reason)
+	c.mu.Unlock()
+	c.cancel()
+	c.engine.detach(c)
+}
+
+// setFailureLocked changes only bounded state; cancellation/hooks run unlocked.
+func (c *Client) setFailureLocked(err error, reason string) {
 	if c.terminal == nil {
 		c.terminal = err
 		c.queue = nil
@@ -79,13 +90,10 @@ func (c *Client) fail(err error, reason string) {
 		}
 		c.termination = Termination{Reason: reason, Category: category}
 	}
-	c.mu.Unlock()
-	c.cancel()
-	c.engine.detach(c)
 }
 
-// detach releases logical counts once, without waiting for browser/network work.
-// The lifecycle owner schedules and joins any required last-reference removals.
+// detach releases logical channel references without waiting for browser/network
+// work. Capacity remains reserved until cleanup actually joins all owned work.
 func (e *Engine) detach(c *Client) {
 	e.mu.Lock()
 	defer e.mu.Unlock()
@@ -103,14 +111,14 @@ func (e *Engine) detach(c *Client) {
 			c.registered = false
 		}
 	}
-	c.reservation.releaseLocked()
 }
 
 func (c *Client) cleanup() {
 	defer c.engine.ops.Done()
-	defer close(c.joined)
+	defer c.complete()
 	<-c.life.Done()
 	c.fail(c.life.Err(), "expired")
+	c.runInterrupt()
 	c.operations.Wait()
 	ctx, cancel := context.WithTimeout(c.engine.life, c.engine.options.OperationTimeout)
 	_ = c.engine.request(ctx, command{reconcile: true})

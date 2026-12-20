@@ -20,6 +20,9 @@ type Change struct {
 // Fanout implements independent sessions, controllable changes and observable
 // resource ownership. Tests must join engine users before releasing the fixture.
 type Fanout struct {
+	BeforeOpen  func(context.Context) error
+	BeforeClose func(context.Context) error
+	OpenCount   atomic.Int32
 	// BeforeChange is installed before use; a test may retain this callback to
 	// prove that an uncooperative backend keeps the gateway's ownership alive.
 	BeforeChange func(context.Context, Change) error
@@ -36,6 +39,12 @@ func NewFanout() *Fanout { return &Fanout{Changes: make(chan Change, 64)} }
 
 // Open retains the supplied lifetime without any concrete driver.
 func (f *Fanout) Open(ctx context.Context) (broadcast.Subscription, error) {
+	f.OpenCount.Add(1)
+	if f.BeforeOpen != nil {
+		if err := f.BeforeOpen(ctx); err != nil {
+			return nil, err
+		}
+	}
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -206,4 +215,10 @@ func (s *Session) Receive(ctx context.Context) (broadcast.Event, error) {
 }
 
 // Close releases only this borrowed fanout's owned session.
-func (s *Session) Close(context.Context) error { s.cancel(); return nil }
+func (s *Session) Close(ctx context.Context) error {
+	s.cancel()
+	if s.fanout.BeforeClose != nil {
+		return s.fanout.BeforeClose(ctx)
+	}
+	return nil
+}
