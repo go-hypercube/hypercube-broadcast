@@ -6,7 +6,7 @@ function fixture(){
  const sockets=[],timers=new Map();let counter=0,clock=0,probes=0,protocolCalls=0,status=204;
  class WebSocket{
   constructor(url,protocols){this.url=url;this.protocols=protocols;this.protocol='hypercube.broadcast.v1';this.readyState=0;this.bufferedAmount=0;this.sent=[];sockets.push(this);assert.ok(sockets.filter(s=>s.readyState!==3).length<=1,'parallel sockets');}
-  send(raw){assert.equal(this.readyState,1);this.sent.push(JSON.parse(raw));}
+  send(raw){if(this.readyState===2||this.readyState===3)return;assert.equal(this.readyState,1);this.sent.push(JSON.parse(raw));}
   close(code=1000){if(this.readyState===3)return;this.readyState=3;queueMicrotask(()=>this.onclose?.({code}));}
   open(){this.readyState=1;this.onopen?.();}
   message(value){this.onmessage?.({data:typeof value==='string'||value instanceof Uint8Array?value:JSON.stringify(value)});}
@@ -32,3 +32,25 @@ test('ready/reset invalidations coalesce authoritative refetches',async()=>{cons
 
 test('duplicate fields, malformed IDs and membership fail closed',async()=>{for(const bad of ['{"type":"result","type":"result","id":"1","data":null}',JSON.stringify({type:'result',id:'01',data:null}),JSON.stringify({type:'subscribed',id:'1',channels:['room.8','room.7']})]){const f=fixture(),{client,socket}=await started(f);const result=client.request('a',null).catch(e=>e);socket.message(bad);assert.ok(await result instanceof OutcomeUnknown);assert.equal(socket.readyState,3);client.close();}});
 test('local membership bound rejects before consuming an ID',async()=>{const f=fixture(),{client,socket}=await started(f,{limits:{maxChannels:1}});await assert.rejects(client.subscribe(['room.8']),RequestRejected);const result=client.request('a',null);assert.equal(socket.sent[0].id,'1');socket.message({type:'result',id:'1',data:null});await result;client.close();});
+
+test('valid opaque application payloads retain server JSON compatibility',async()=>{
+ let event;const f=fixture(),{client,socket}=await started(f,{onEvent:value=>{event=value;}});
+ socket.message('{"type":"broadcast","event":{"id":"event-1","channel":"room.7","name":"changed","time":"2026-12-26T00:00:00Z","data":{"value":1,"value":2}}}');
+ assert.equal(event?.data.value,2);assert.equal(socket.readyState,1);
+ socket.message('{"type":"broadcast","event":{"id":"event-2","channel":"room.7","name":"changed","time":"2026-12-26T00:00:00Z","data":'+'['.repeat(6000)+'null'+']'.repeat(6000)+'}}');assert.equal(socket.readyState,1);
+ const duplicate=client.request('a',null);socket.message('{"type":"result","id":"1","data":{"value":1,"value":2}}');assert.deepEqual(await duplicate,{value:2});
+ const deep=client.request('a',null);socket.message('{"type":"result","id":"2","data":'+'['.repeat(200)+'null'+']'.repeat(200)+'}');let value=await deep;for(let i=0;i<200;i++)value=value[0];assert.equal(value,null);assert.equal(socket.readyState,1);client.close();
+});
+test('non-JSON request data is rejected before send without invalidating other work',{timeout:2000},async t=>{
+ const f=fixture(),{client,socket}=await started(f);t.after(()=>client.close());const first=client.request('a',null).catch(error=>error);
+ for(const value of [()=>{},Symbol('not JSON'),{toJSON(){return undefined;}}]){const count=socket.sent.length;const result=client.request('a',value);if(socket.sent.length>count)socket.message({type:'error',id:socket.sent.at(-1).id,error:{code:'request_failed',message:'Unknown',outcome:'unknown'}});await assert.rejects(result,RequestRejected);}
+ assert.equal(socket.sent.length,1);assert.equal(socket.readyState,1);socket.message({type:'result',id:'1',data:'first'});assert.equal(await first,'first');
+ const second=client.request('a',null);assert.equal(socket.sent[1].id,'2');socket.message({type:'result',id:'2',data:'second'});assert.equal(await second,'second');client.close();
+});
+
+test('reentrant stop during serialization cannot enqueue work on a closed socket',{timeout:2000},async()=>{
+ const f=fixture(),{client,socket}=await started(f);
+ const result=client.request('a',{toJSON(){client.close();return null;}}).catch(error=>error);
+ assert.equal(socket.sent.length,0);assert.equal(f.timers.size,0);
+ assert.ok(await result instanceof RequestRejected);
+});

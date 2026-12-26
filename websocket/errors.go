@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"errors"
+	"strconv"
 	"unicode/utf8"
 )
 
@@ -23,7 +24,7 @@ func (e *ClientError) Error() string {
 	if !validClientError(e) {
 		return "broadcast websocket: request failed"
 	}
-	return e.Code + ": " + e.Message
+	return e.Code + ": " + strconv.Quote(e.Message)
 }
 
 func validClientError(e *ClientError) bool {

@@ -139,7 +139,7 @@ func TestWebSocketCookieNativeBearerAndBrowserTicket(t *testing.T) {
 func TestWebSocketAndNativeBearerExecutables(t *testing.T) {
 	endpoint := os.Getenv("BROADCAST_TEST_REDIS_ADDR")
 	if endpoint == "" {
-		t.Skip("BROADCAST_TEST_REDIS_ADDR not configured")
+		endpoint = "127.0.0.1:16379"
 	}
 	a := authApp(t)
 	serverBinary := buildBinary(t, "websocket")

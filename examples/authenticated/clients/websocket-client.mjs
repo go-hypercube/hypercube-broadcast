@@ -92,7 +92,8 @@ export function connectWebSocket(options){
    if(kind==='subscribe'&&new Set([...desired,...body.channels]).size>limits.maxChannels){reject(new RequestRejected('capacity'));return;}
    if(pending.size>=limits.maxPending){reject(new RequestRejected('capacity'));return;}
    const id=String(session.next);if(!Number.isSafeInteger(session.next)||session.next>9007199254740991){reject(new RequestRejected('sequence_exhausted'));return;}
-   let raw;try{raw=JSON.stringify({type:kind,id,...body});if(bytes(raw)>limits.maxMessageBytes||session.socket.bufferedAmount+bytes(raw)>limits.maxBufferedBytes)throw new Error('capacity');}catch{reject(new RequestRejected('capacity'));return;}
+   let raw;try{raw=JSON.stringify({type:kind,id,...body});const size=bytes(raw);if(size>limits.maxMessageBytes||session.socket.bufferedAmount+size>limits.maxBufferedBytes)throw new Error('capacity');if(kind==='request'&&!Object.hasOwn(JSON.parse(raw),'data')){reject(new RequestRejected('invalid_request'));return;}}catch{reject(new RequestRejected('capacity'));return;}
+   if(closed||current!==session||!session.active||!session.ready||session.socket.readyState!==1){reject(new RequestRejected('offline'));return;}
    const record={resolve,reject,generation:session.generation,kind,channels:body.channels,timer:null};pending.set(id,record);
    try{session.socket.send(raw);}catch{pending.delete(id);reject(new RequestRejected('send_failed'));closeSession(session);return;}
    session.next++;if(kind!=='request')recomputeDesired();

@@ -162,3 +162,18 @@ func TestClientErrorSanitization(t *testing.T) {
 		t.Fatal("oversize error")
 	}
 }
+
+func TestProtocolRejectsCaseAliases(t *testing.T) {
+	for _, raw := range []string{`{"Type":"request","id":"1","action":"a","data":null}`, `{"type":"request","ID":"1","action":"a","data":null}`, `{"type":"request","id":"1","Action":"a","data":null}`, `{"type":"request","id":"1","action":"a","Data":null}`, `{"type":"subscribe","id":"1","Channels":["room.1"]}`} {
+		if _, err := decodeCommand([]byte(raw), 1, DefaultOptions()); err == nil {
+			t.Fatal("noncanonical field accepted", raw)
+		}
+	}
+}
+
+func TestClientErrorPrintableText(t *testing.T) {
+	err := &ClientError{Code: "invalid_text", Message: "first\nsecond\r\x1b"}
+	if strings.ContainsAny(err.Error(), "\n\r\x1b") {
+		t.Fatal("unescaped control character in printable error")
+	}
+}

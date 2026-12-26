@@ -102,8 +102,7 @@ Public package stream contains trusted Identity, policy/health types and shared
 sentinels. The transport-neutral engine remains private in internal/gateway.
 It provides finite origin/request checks, trusted authentication, per-channel
 authorization, bounded clients, shared references, generation fencing, revocation,
-retry health and joined cleanup. The native SSE adapter and optional plugin are documented in [docs/sse.md](docs/sse.md). No WebSocket adapter is implemented by this
-foundation. See [backend semantics](docs/backend-contract.md),
+retry health and joined cleanup. The optional [native SSE](docs/sse.md) and [bidirectional WebSocket](docs/websocket.md) adapters share it. See [transport/plugin selection](docs/transports.md). See [backend semantics](docs/backend-contract.md),
 [policy](docs/gateway-policy.md) and [lifecycle](docs/gateway-lifecycle.md).
 
 For each of the five sibling modules, use installed Go1.27.5 and run:

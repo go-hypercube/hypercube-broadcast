@@ -105,6 +105,15 @@ func decodeCommand(raw []byte, next uint64, o Options) (command, error) {
 	if err := d.Decode(&c); err != nil {
 		return c, ErrInvalidMessage
 	}
+
+	// encoding/json matches struct fields case-insensitively; this protocol does
+	// not. Check exact wire keys independently of that decoder convenience.
+	for key := range fields {
+		allowed := key == "type" || key == "id" || (c.Type == "request" && (key == "action" || key == "data")) || ((c.Type == "subscribe" || c.Type == "unsubscribe") && key == "channels")
+		if !allowed {
+			return c, ErrInvalidMessage
+		}
+	}
 	n, err := strconv.ParseUint(c.ID, 10, 64)
 	if err != nil || n == 0 || n > maxSequence || n != next || strconv.FormatUint(n, 10) != c.ID {
 		return c, ErrInvalidMessage

@@ -1,7 +1,6 @@
 # Coordinated module release prerequisites
 
-The five local repositories are independent Go modules on broadcast-foundation
-branches. Their v0.0.0 requirements and relative replacements support this sibling
+The five local repositories are independent Go modules. Their v0.0.0 requirements and relative replacements support this sibling
 development workspace. They are not published versions and must not be presented
 as consumer installation instructions. Publishing/merging/tagging is a separate
 authorized release action; local implementation does none of those actions.
@@ -24,7 +23,7 @@ authorized release action; local implementation does none of those actions.
 No release version is invented here. Foundation/memory retain minimum Go1.27.3;
 the three new network modules declare Go1.27.5. Execution and five-module CI use
 installed/pinned Go1.27.5 per the user instruction, with GOTOOLCHAIN=local. SDK pins
-remain go-redis/v9 v9.21.0, valkey-go v1.0.77 and nats.go v1.56.0. CI checks out
+remain go-redis/v9 v9.21.0, valkey-go v1.0.77 and nats.go v1.56.0; the optional WebSocket adapter adds coder/websocket v1.8.16. CI checks out
 core/foundation siblings for development, following existing mail/SMS conventions;
 foundation changes must be available to dependent driver CI before coordinated
 driver merges. After publication, update CI to validate the intended released graph.
@@ -44,6 +43,11 @@ SDK and foundation/config types, without unrelated application modules. Validate
 the protected core, mail, SMS, auth and authorization repository baselines remain
 unchanged by this implementation.
 
-SSE/WebSocket releases have separate later acceptance gates. This foundation can
-be used directly without either, and its acceptance does not claim browser,
-distributed gateway subprocess or transport-specific deployment coverage.
+The native SSE and WebSocket adapters have separate and mixed acceptance suites.
+WebSocket release work adds authenticated native bidirectional requests/results,
+acknowledged membership changes, bounded cookie/bearer-ticket browser clients and
+either/both plugin support. It adds coder/websocket v1.8.16 without changing backend
+pins, protected module APIs, or plugin namespace/version/dependencies. Browser tests
+and three-backend two-gateway/separate-worker tests are mandatory before release.
+The foundation remains independently usable without an HTTP adapter. Local tests
+and signed commits do not authorize deployment, publishing, tags, merges or pushes.
