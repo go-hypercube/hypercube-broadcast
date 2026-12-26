@@ -125,3 +125,8 @@ func (c *Client) Poll() (broadcast.Event, bool, error) {
 	e, err := broadcast.DecodeEvent(q.raw, c.engine.options.MaxEventBytes)
 	return e, true, err
 }
+
+// Context supplies the read-only client lifetime for transport callback budgets.
+// Adapters must not use it as the socket reader context: terminal controls need
+// a separate bounded write opportunity after policy termination.
+func (c *Client) Context() context.Context { return c.life }

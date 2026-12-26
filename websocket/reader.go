@@ -4,6 +4,7 @@ import sdk "github.com/coder/websocket"
 
 func (c *connection) read() {
 	defer c.workers.Done()
+	defer c.cancel()
 	defer close(c.readFailure)
 	next := uint64(1)
 	for {

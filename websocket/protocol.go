@@ -2,6 +2,7 @@ package websocket
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -167,13 +168,20 @@ func encodeError(id string, cause error, limit int) []byte {
 	code, message, outcome := "request_failed", "Request outcome is unknown", "unknown"
 	var safe *ClientError
 	switch {
+	case errors.Is(cause, context.Canceled) || errors.Is(cause, context.DeadlineExceeded) || errors.Is(cause, broadcast.ErrUnavailable):
 	case errors.Is(cause, ErrUnknownAction):
 		code, message, outcome = "unknown_action", "Action is unavailable", "rejected"
-	case errors.Is(cause, ErrForbidden):
-		code, message, outcome = "forbidden", "Action is forbidden", "rejected"
 	case errors.As(cause, &safe) && validClientError(safe):
 		code, message, outcome = safe.Code, safe.Message, "rejected"
 	}
+	return encodeErrorFields(id, code, message, outcome, limit)
+}
+
+func encodeUnknown(id, code, message string, limit int) []byte {
+	return encodeErrorFields(id, code, message, "unknown", limit)
+}
+
+func encodeErrorFields(id, code, message, outcome string, limit int) []byte {
 	frame, err := json.Marshal(struct {
 		Type  string `json:"type"`
 		ID    string `json:"id"`

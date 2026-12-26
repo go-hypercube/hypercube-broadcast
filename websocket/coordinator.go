@@ -58,12 +58,18 @@ func (c *connection) coordinate() {
 		case <-check.C:
 		case <-c.client.Wake():
 		case cmd := <-c.inbound:
-			if _, err = c.client.AuthenticateCommand(c.ctx); err != nil {
-				c.terminal()
-				return
-			}
-			if c.write(c.ctx, encodeError(cmd.ID, ErrUnknownAction, c.gateway.options.MaxResultBytes)) != nil {
-				return
+			if cmd.Type == "request" {
+				if !c.request(cmd) {
+					return
+				}
+			} else {
+				if _, err = c.client.AuthenticateCommand(c.ctx); err != nil {
+					c.terminal()
+					return
+				}
+				if c.write(c.ctx, encodeError(cmd.ID, ErrUnknownAction, c.gateway.options.MaxResultBytes)) != nil {
+					return
+				}
 			}
 		}
 	}

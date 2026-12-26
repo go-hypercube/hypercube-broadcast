@@ -76,6 +76,9 @@ func (g *Gateway) serve(handshake context.Context, w http.ResponseWriter, r *htt
 }
 
 func (c *connection) write(parent context.Context, data []byte) error {
+	if len(data) == 0 {
+		return ErrInvalidMessage
+	}
 	ctx, cancel := context.WithTimeout(parent, c.gateway.options.WriteTimeout)
 	defer cancel()
 	if err := ctx.Err(); err != nil {
