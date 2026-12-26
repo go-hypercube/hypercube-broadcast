@@ -99,3 +99,26 @@ test('request timeout clears membership before the socket close event',async t=>
  const unknown=assert.rejects(client.request('a',null),OutcomeUnknown);await f.fireWhere(delay=>delay===20);await unknown;
  assert.deepEqual(client.channels(),[]);
 });
+
+test('closing from the offline callback starts no recovery work',async t=>{
+ const f=fixture(),signals=[];let client;
+ const active=await started(f,{onState:state=>{if(state.status==='offline')client.close();},probe:({signal})=>{signals.push(signal);return new Promise(resolve=>signal.addEventListener('abort',()=>resolve({status:204}),{once:true}));}});
+ client=active.client;t.after(()=>client.close());
+ active.socket.close(1006);await settle();
+ assert.equal(signals.length,0,'recovery must not start after close');
+ assert.equal(f.timers.size,0);assert.equal(f.sockets.length,1);
+ await assert.rejects(client.ready(),RequestRejected);
+});
+test('serialization rejects reentrant commands without losing correlation or capacity',async t=>{
+ for(const kind of ['request','subscribe','unsubscribe'])await t.test(kind,async t=>{
+  const f=fixture(),{client,socket}=await started(f,{limits:{maxPending:1}});t.after(()=>client.close());let nested;
+  const outer=client.request('a',{toJSON(){nested=(kind==='request'?client.request('a',null):client[kind](['room.7'])).catch(error=>error);return {value:1};}}).catch(error=>error);
+  assert.deepEqual(socket.sent.map(frame=>frame.id),['1']);
+  assert.deepEqual(socket.sent[0].data,{value:1});
+  assert.ok(await nested instanceof RequestRejected);
+  await assert.rejects(client.request('a',null),RequestRejected);
+  socket.message({type:'result',id:'1',data:'outer'});assert.equal(await outer,'outer');
+  const next=client.request('a',null).catch(error=>error);assert.equal(socket.sent[1].id,'2');
+  client.close();assert.ok(await next instanceof OutcomeUnknown);assert.equal(f.timers.size,0);
+ });
+});

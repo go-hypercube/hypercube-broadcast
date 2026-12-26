@@ -180,7 +180,8 @@ internal close-handshake timeouts.
 The isolated browser wrappers expose ready/subscribe/unsubscribe/request/close and
 channels(). The latter returns only acknowledged membership for the current ready
 connection: it clears on reset/disconnect/close, then repopulates after fresh
-stream.ready. Desired reconnect intent is retained separately. They bound pending
+stream.ready. Desired reconnect intent is retained separately. Commands submitted
+reentrantly from request data serialization are rejected locally. They bound pending
 commands to32, messages to65536 bytes and outbound
 bufferedAmount to1048576 bytes. A sent request defaults to a30s deadline; timeout
 closes the connection and returns OutcomeUnknown. Offline/before-ready requests
