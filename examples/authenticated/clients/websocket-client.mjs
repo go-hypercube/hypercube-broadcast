@@ -15,7 +15,7 @@ export function connectWebSocket(options){
  const env={WebSocket:globalThis.WebSocket,setTimeout:globalThis.setTimeout.bind(globalThis),clearTimeout:globalThis.clearTimeout.bind(globalThis),now:Date.now,random:Math.random,...options.environment};
  const limits=limitsFrom(options.limits),base=socketURL(options.url),pending=new Map(),waiters=new Set();
  let desired=[...new Set(base.searchParams.getAll('channel'))].sort();if(desired.length>limits.maxChannels||!desired.every(channel))throw new Error('invalid initial channels');
- let acknowledged=[],current=null,operation=null,generation=0,closed=false,attempt=0,retryTimer=null,retryHint=null;
+ let acknowledged=[],current=null,operation=null,generation=0,closed=false,serializing=false,attempt=0,retryTimer=null,retryHint=null;
  async function operationCall(controller,fn){const timer=env.setTimeout(()=>controller.abort(),limits.handshakeTimeout);try{return await fn();}finally{env.clearTimeout(timer);}}
  const notify=state=>{try{options.onState?.(state);}catch{}};
  const resync=createResync({refetch:options.refetch??(async()=>undefined),onState:state=>{if((state.status==='snapshot'||state.status==='refetch_failed')&&(!current?.active||!current.ready))return;notify(state);}});
@@ -29,7 +29,7 @@ export function connectWebSocket(options){
  function drop(session){if(!session.active)return;session.active=false;session.ready=false;acknowledged=[];env.clearTimeout(session.handshake);clearPending();notify({status:'offline'});}
  function closeSession(session){if(session!==current)return;drop(session);try{session.socket.close(1000,'refetch_required');}catch{void disconnected(session,1006);}}
  async function disconnected(session,code){
-  if(session!==current||closed)return;drop(session);current=null;operation?.abort();const controller=new AbortController();operation=controller;
+  if(session!==current||closed)return;drop(session);if(closed||session!==current)return;current=null;operation?.abort();const controller=new AbortController();operation=controller;
   if(code===4401||code===4403){finish(code===4403?'access_required':'login_required');return;}
   try{
    const response=await operationCall(controller,()=>options.probe?.({signal:controller.signal,channels:[...desired]})??Promise.resolve({status:204,headers:new Headers()}));if(closed||operation!==controller)return;
@@ -89,11 +89,14 @@ export function connectWebSocket(options){
  function command(kind,body){
   return new Promise((resolve,reject)=>{
    const session=current;if(closed||!session?.active||!session.ready||session.socket.readyState!==1){reject(new RequestRejected('offline'));return;}
+   if(serializing){reject(new RequestRejected('reentrant_command'));return;}
    if(kind==='subscribe'&&new Set([...desired,...body.channels]).size>limits.maxChannels){reject(new RequestRejected('capacity'));return;}
    if(pending.size>=limits.maxPending){reject(new RequestRejected('capacity'));return;}
    const id=String(session.next);if(!Number.isSafeInteger(session.next)||session.next>9007199254740991){reject(new RequestRejected('sequence_exhausted'));return;}
-   let raw;try{raw=JSON.stringify({type:kind,id,...body});const size=bytes(raw);if(size>limits.maxMessageBytes||session.socket.bufferedAmount+size>limits.maxBufferedBytes)throw new Error('capacity');if(kind==='request'&&!Object.hasOwn(JSON.parse(raw),'data')){reject(new RequestRejected('invalid_request'));return;}}catch{reject(new RequestRejected('capacity'));return;}
+   // Application toJSON callbacks must not reuse this command's ID or pending slot.
+   let raw;serializing=true;try{raw=JSON.stringify({type:kind,id,...body});const size=bytes(raw);if(size>limits.maxMessageBytes||session.socket.bufferedAmount+size>limits.maxBufferedBytes)throw new Error('capacity');if(kind==='request'&&!Object.hasOwn(JSON.parse(raw),'data')){reject(new RequestRejected('invalid_request'));return;}}catch{reject(new RequestRejected('capacity'));return;}finally{serializing=false;}
    if(closed||current!==session||!session.active||!session.ready||session.socket.readyState!==1){reject(new RequestRejected('offline'));return;}
+   if(pending.size>=limits.maxPending){reject(new RequestRejected('capacity'));return;}
    const record={resolve,reject,generation:session.generation,kind,channels:body.channels,timer:null};pending.set(id,record);
    try{session.socket.send(raw);}catch{pending.delete(id);reject(new RequestRejected('send_failed'));closeSession(session);return;}
    session.next++;if(kind!=='request')recomputeDesired();
