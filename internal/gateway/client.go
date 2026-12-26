@@ -79,6 +79,8 @@ func (c *Client) setFailureLocked(err error, reason string) {
 		switch {
 		case errors.Is(err, broadcast.ErrUnavailable):
 			category = "unavailable"
+		case errors.Is(err, errIdentityChanged):
+			category = "identity_changed"
 		case errors.Is(err, stream.ErrUnauthenticated):
 			category = "unauthenticated"
 		case errors.Is(err, stream.ErrForbidden):
