@@ -3,6 +3,7 @@ module github.com/go-hypercube/hypercube-broadcast/examples/authenticated
 go 1.27.5
 
 require (
+	github.com/coder/websocket v1.8.16
 	github.com/go-hypercube/go-hypercube v0.0.0
 	github.com/go-hypercube/hypercube-auth v0.0.0
 	github.com/go-hypercube/hypercube-broadcast v0.0.0
