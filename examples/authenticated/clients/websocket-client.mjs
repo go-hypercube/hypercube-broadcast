@@ -22,11 +22,11 @@ export function connectWebSocket(options){
  function recomputeDesired(){const next=new Set(acknowledged);for(const p of pending.values()){if(p.kind==='subscribe')for(const ch of p.channels)next.add(ch);if(p.kind==='unsubscribe')for(const ch of p.channels)next.delete(ch);}desired=[...next].sort();}
  function clearPending(){for(const p of pending.values()){env.clearTimeout(p.timer);p.reject(new OutcomeUnknown());}pending.clear();}
  function finish(reason='closed'){
-  if(closed)return;closed=true;generation++;operation?.abort();operation=null;if(retryTimer!==null)env.clearTimeout(retryTimer);retryTimer=null;resync.close();clearPending();
+  if(closed)return;closed=true;acknowledged=[];generation++;operation?.abort();operation=null;if(retryTimer!==null)env.clearTimeout(retryTimer);retryTimer=null;resync.close();clearPending();
   for(const waiter of waiters)waiter.reject(new RequestRejected(reason));waiters.clear();if(current){current.active=false;env.clearTimeout(current.handshake);try{current.socket.close(1000,'client_closed');}catch{}current=null;}
   options.signal?.removeEventListener('abort',abort);notify({status:reason});
  }
- function drop(session){if(!session.active)return;session.active=false;session.ready=false;env.clearTimeout(session.handshake);clearPending();notify({status:'offline'});}
+ function drop(session){if(!session.active)return;session.active=false;session.ready=false;acknowledged=[];env.clearTimeout(session.handshake);clearPending();notify({status:'offline'});}
  function closeSession(session){if(session!==current)return;drop(session);try{session.socket.close(1000,'refetch_required');}catch{void disconnected(session,1006);}}
  async function disconnected(session,code){
   if(session!==current||closed)return;drop(session);current=null;operation?.abort();const controller=new AbortController();operation=controller;
@@ -48,7 +48,7 @@ export function connectWebSocket(options){
    switch(v.type){
    case 'stream.ready':throw new Error('duplicate readiness');
    case 'broadcast':resync.request();options.onEvent?.(v.event);return;
-   case 'stream.reset':notify({status:'reset',reason:v.reason});resync.request();closeSession(session);return;
+   case 'stream.reset':drop(session);if(closed||current!==session)return;notify({status:'reset',reason:v.reason});resync.request();closeSession(session);return;
    case 'stream.end':if(['unauthenticated','identity_changed','forbidden'].includes(v.reason)){finish(v.reason==='forbidden'?'access_required':'login_required');}else closeSession(session);return;
    default:{
     const p=pending.get(v.id);if(!p||p.generation!==session.generation)throw new Error('unexpected correlation');

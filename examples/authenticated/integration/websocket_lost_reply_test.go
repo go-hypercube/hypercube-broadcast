@@ -127,7 +127,8 @@ try{
  await client.ready();let unknown=false;
  try{await client.request('chat.send',{roomId:'7',text:'Commit once, lose reply'});}catch(error){if(!(error instanceof OutcomeUnknown))throw error;unknown=true;}
  if(!unknown)throw new Error('lost reply was presented as confirmed');
- await client.ready();const state=await fetch(endpoint+'/demo/state?channel=room.7',{headers:{Authorization:'Bearer '+process.env.WS_TEST_TOKEN}}).then(r=>r.json());
+ if(client.channels().length!==0)throw new Error('disconnected membership remained acknowledged');
+ await client.ready();if(JSON.stringify(client.channels())!==JSON.stringify(['room.7']))throw new Error('fresh membership was not acknowledged');const state=await fetch(endpoint+'/demo/state?channel=room.7',{headers:{Authorization:'Bearer '+process.env.WS_TEST_TOKEN}}).then(r=>r.json());
  if(connections!==2||state.revision!==1)throw new Error('reconnect replayed side effect or did not refetch shared state');
  console.log(JSON.stringify({unknown,connections,revision:state.revision}));
 }finally{client.close();}
