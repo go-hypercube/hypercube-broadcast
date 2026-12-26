@@ -21,6 +21,7 @@ import (
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/broadcastplugin"
 	"github.com/go-hypercube/hypercube-broadcast/sse"
+	ws "github.com/go-hypercube/hypercube-broadcast/websocket"
 	memoryqueue "github.com/go-hypercube/hypercube-queue-memory"
 )
 
@@ -64,6 +65,16 @@ func closeContext() (context.Context, context.CancelFunc) {
 // RunServer owns application records, borrowed fanout, and either native HTTP or
 // the optional plugin. Plugin mode passes the SAME explicit lifetime to Run.
 func RunServer(parent context.Context, args []string, pluginMode bool) error {
+	return runServer(parent, args, pluginMode, false)
+}
+
+// RunWebSocketServer serves the independently runnable cookie/native bearer/
+// browser ticket example, using the same authoritative app and shared backend.
+func RunWebSocketServer(parent context.Context, args []string) error {
+	return runServer(parent, args, false, true)
+}
+
+func runServer(parent context.Context, args []string, pluginMode, websocketMode bool) error {
 	fs := flag.NewFlagSet("sse-example", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	o := commandFlags(fs)
@@ -141,7 +152,35 @@ func RunServer(parent context.Context, args []string, pluginMode bool) error {
 	if err != nil {
 		return errors.Join(err, cleanup())
 	}
-	gateway, err := sse.New(fanout, so)
+
+	var gateway interface {
+		http.Handler
+		Start(context.Context) error
+		Close(context.Context) error
+	}
+	var tickets *Tickets
+	if websocketMode {
+		ticketKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_TICKET_KEY"))
+		if keyErr != nil {
+			return errors.Join(errors.New("example: invalid ticket key configuration"), cleanup())
+		}
+		tickets, err = application.NewTickets(ticketKey)
+		if err != nil {
+			return errors.Join(err, cleanup())
+		}
+		options := ws.DefaultOptions()
+		options.Authenticate = application.AuthenticateWebSocket
+		options.Authorize = application.Authorize
+		options.AuthorizeMessage = application.AuthorizeMessage
+		options.Handler = application.MessageHandler(service)
+		options.HeartbeatInterval = o.heartbeat
+		options.PongTimeout = min(options.PongTimeout, o.heartbeat)
+		options.RecheckInterval = o.recheck
+		options.MaxConnectionLifetime = o.lifetime
+		gateway, err = ws.New(fanout, options)
+	} else {
+		gateway, err = sse.New(fanout, so)
+	}
 	if err != nil {
 		return errors.Join(err, cleanup())
 	}
@@ -152,7 +191,12 @@ func RunServer(parent context.Context, args []string, pluginMode bool) error {
 		return errors.Join(err, cleanup())
 	}
 	mux := http.NewServeMux()
-	mux.Handle("/broadcast/events", gateway)
+	if websocketMode {
+		mux.Handle("/broadcast/ws", tickets.Wrap(gateway))
+		mux.Handle("/broadcast/ws-ticket", tickets.Handler())
+	} else {
+		mux.Handle("/broadcast/events", gateway)
+	}
 	mux.Handle("/", application.Handler(service))
 	requests := trackRequests(mux)
 	server := &http.Server{Handler: requests, ReadHeaderTimeout: 5 * time.Second, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second, MaxHeaderBytes: 8192}

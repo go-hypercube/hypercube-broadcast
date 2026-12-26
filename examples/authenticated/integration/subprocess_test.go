@@ -97,7 +97,7 @@ func childEnv(key []byte, user, password string) []string {
 			env = append(env, item)
 		}
 	}
-	return append(env, "BROADCAST_EXAMPLE_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
+	return append(env, "BROADCAST_EXAMPLE_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_EXAMPLE_TICKET_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
 }
 
 func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver, endpoint, namespace, user, password string) *gatewayProcess {

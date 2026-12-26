@@ -63,6 +63,9 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	if err = a.schema(ctx); err != nil {
 		return nil, err
 	}
+	if err = a.websocketSchema(ctx); err != nil {
+		return nil, err
+	}
 	a.store, err = auth.NewSQLStore(db, database.SQLite)
 	if err != nil {
 		return nil, err
