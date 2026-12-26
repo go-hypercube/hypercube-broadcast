@@ -63,11 +63,7 @@ func (c *connection) coordinate() {
 					return
 				}
 			} else {
-				if _, err = c.client.AuthenticateCommand(c.ctx); err != nil {
-					c.terminal()
-					return
-				}
-				if c.write(c.ctx, encodeError(cmd.ID, ErrUnknownAction, c.gateway.options.MaxResultBytes)) != nil {
+				if !c.change(cmd) {
 					return
 				}
 			}

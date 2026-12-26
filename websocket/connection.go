@@ -15,6 +15,7 @@ import (
 // interrupt the socket even when a callback ignores cancellation. The handler
 // joins that timer and both workers before releasing shared dependencies.
 type connection struct {
+	channels      []string
 	gateway       *Gateway
 	client        *gateway.Client
 	socket        *sdk.Conn
@@ -52,7 +53,7 @@ func (g *Gateway) serve(handshake context.Context, w http.ResponseWriter, r *htt
 	}
 	ctx, cancel := context.WithCancel(r.Context())
 	defer cancel()
-	c := &connection{gateway: g, client: client, socket: socket, writer: adapter, ctx: ctx, cancel: cancel, inbound: make(chan command, g.options.InboundBufferMessages), readFailure: make(chan struct{})}
+	c := &connection{channels: append([]string{}, channels...), gateway: g, client: client, socket: socket, writer: adapter, ctx: ctx, cancel: cancel, inbound: make(chan command, g.options.InboundBufferMessages), readFailure: make(chan struct{})}
 	client.SetInterrupt(c.interrupt)
 	defer c.join()
 	socket.SetReadLimit(int64(g.options.MaxMessageBytes))
