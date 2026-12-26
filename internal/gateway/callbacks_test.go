@@ -435,3 +435,25 @@ func TestRefreshDoesNotExtendLifetime(t *testing.T) {
 		t.Fatal("refresh extended original client lifetime")
 	}
 }
+
+func TestIdentityChangeHasDistinctTerminalCategory(t *testing.T) {
+	var changed atomic.Bool
+	o := policies()
+	o.Authenticate = func(context.Context, *http.Request) (stream.Identity, error) {
+		subject := "trusted"
+		if changed.Load() {
+			subject = "other"
+		}
+		return stream.Identity{Subject: subject}, nil
+	}
+	e := running(t, testkit.NewFanout(), o)
+	c := admit(t, e, "room:1")
+	changed.Store(true)
+	next := event("room:1")
+	if _, err := c.Check(t.Context(), &next); !errors.Is(err, stream.ErrUnauthenticated) {
+		t.Fatal(err)
+	}
+	if got := c.Termination().Category; got != "identity_changed" {
+		t.Fatalf("terminal category=%s", got)
+	}
+}

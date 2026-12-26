@@ -2,11 +2,16 @@ package gateway
 
 import (
 	"context"
+	"errors"
 	"sort"
 
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/stream"
 )
+
+// errIdentityChanged retains the shared unauthenticated sentinel while allowing
+// adapters to send the distinct terminal identity-change control.
+var errIdentityChanged = errors.New("broadcast gateway: identity changed")
 
 // authenticateLocked runs under the connection coordinator's policy gate, never
 // a state mutex. The Subject is stable; Value is replaced by a fresh immutable
@@ -22,7 +27,7 @@ func (c *Client) authenticateLocked(ctx context.Context) (stream.Identity, error
 		return stream.Identity{}, c.terminal
 	}
 	if id.Subject != c.identity.Subject {
-		return stream.Identity{}, stream.ErrUnauthenticated
+		return stream.Identity{}, safe(stream.ErrUnauthenticated, errIdentityChanged)
 	}
 	c.identity = id
 	return id, nil

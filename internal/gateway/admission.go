@@ -14,9 +14,11 @@ import (
 // reservation counts pending callback work and authenticated pending clients.
 // All fields, including one-time release, are guarded by Engine.mu.
 type reservation struct {
-	engine   *Engine
-	subject  string
-	released bool
+	engine         *Engine
+	subject        string
+	released       bool
+	held           bool // held retains capacity while a transport finishes its terminal response.
+	pendingRelease bool // pendingRelease records completed engine cleanup while held.
 }
 
 func (e *Engine) reserve() (*reservation, error) {
@@ -48,6 +50,10 @@ func (r *reservation) identify(subject string) error {
 }
 
 func (r *reservation) releaseLocked() {
+	if r.held {
+		r.pendingRelease = true
+		return
+	}
 	if r.released {
 		return
 	}
@@ -62,6 +68,17 @@ func (r *reservation) releaseLocked() {
 	}
 }
 func (r *reservation) release() { r.engine.mu.Lock(); r.releaseLocked(); r.engine.mu.Unlock() }
+
+// releaseHold belongs to the synchronous transport handler, after client cleanup
+// and all terminal writes have joined. It is safe before or after cleanup.
+func (r *reservation) releaseHold() {
+	r.engine.mu.Lock()
+	defer r.engine.mu.Unlock()
+	r.held = false
+	if r.pendingRelease {
+		r.releaseLocked()
+	}
+}
 
 // callback executes synchronously in the tracked caller. An uncooperative
 // function remains owned, and an expired context is checked even after nil return.
@@ -160,6 +177,20 @@ func (e *Engine) admissionPolicy(ctx context.Context, r *http.Request, channels 
 // Admit's context bounds only admission. The original request context and Engine
 // lifetime own the returned client, never this temporary callback/handshake budget.
 func (e *Engine) Admit(parent context.Context, r *http.Request, channels []string) (*Client, error) {
+	return e.admit(parent, r, channels, false)
+}
+
+// AdmitHeld transfers an additional capacity lease to the transport. Release it
+// after Client.Close and all final writes; engine cleanup still joins independently.
+func (e *Engine) AdmitHeld(parent context.Context, r *http.Request, channels []string) (*Client, func(), error) {
+	client, err := e.admit(parent, r, channels, true)
+	if err != nil {
+		return nil, nil, err
+	}
+	return client, client.reservation.releaseHold, nil
+}
+
+func (e *Engine) admit(parent context.Context, r *http.Request, channels []string, held bool) (client *Client, result error) {
 	if err := e.begin(); err != nil {
 		return nil, err
 	}
@@ -172,8 +203,12 @@ func (e *Engine) Admit(parent context.Context, r *http.Request, channels []strin
 	if err != nil {
 		return nil, err
 	}
+	reserved.held = held // Private until newClient publishes the reservation.
 	transferred := false
 	defer func() {
+		if result != nil {
+			reserved.releaseHold()
+		}
 		if !transferred {
 			reserved.release()
 		}

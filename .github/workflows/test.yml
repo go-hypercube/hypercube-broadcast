@@ -112,10 +112,186 @@ jobs:
           go mod tidy
           git diff --exit-code -- go.mod go.sum
 
+  sse-examples:
+    name: Authenticated SSE, subprocess and lifecycle acceptance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:8
+        ports: ['16379:6379']
+      valkey:
+        image: valkey/valkey:9.2
+        ports: ['16380:6379']
+      nats:
+        image: nats:2.15.3
+        ports: ['14222:4222']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-broadcast
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-auth
+          path: hypercube-auth
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-memory
+          path: hypercube-broadcast-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-redis
+          path: hypercube-broadcast-redis
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-valkey
+          path: hypercube-broadcast-valkey
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-nats
+          path: hypercube-broadcast-nats
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-cache-sql
+          path: hypercube-cache-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-cache-memory
+          path: hypercube-cache-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-queue-memory
+          path: hypercube-queue-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-sql
+          path: hypercube-ratelimiter-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-memory
+          path: hypercube-ratelimiter-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-redis
+          path: hypercube-ratelimiter-redis
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-valkey
+          path: hypercube-ratelimiter-valkey
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: hypercube-broadcast/examples/authenticated/go.sum
+      - name: Verify isolated dependency graph and complete race suite
+        working-directory: hypercube-broadcast/examples/authenticated
+        run: |
+          go mod verify
+          go mod tidy
+          git diff --exit-code -- go.mod go.sum
+          go test -mod=readonly -race -count=1 -timeout=5m ./...
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
+          working-directory: hypercube-broadcast/examples/authenticated
+
+  sse-clients:
+    name: Native cookie and bearer clients in Chromium
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      redis:
+        image: redis:8
+        ports: ['16379:6379']
+      valkey:
+        image: valkey/valkey:9.2
+        ports: ['16380:6379']
+      nats:
+        image: nats:2.15.3
+        ports: ['14222:4222']
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          path: hypercube-broadcast
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/go-hypercube
+          path: go-hypercube
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-auth
+          path: hypercube-auth
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-memory
+          path: hypercube-broadcast-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-redis
+          path: hypercube-broadcast-redis
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-valkey
+          path: hypercube-broadcast-valkey
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-broadcast-nats
+          path: hypercube-broadcast-nats
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-cache-sql
+          path: hypercube-cache-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-cache-memory
+          path: hypercube-cache-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-queue-memory
+          path: hypercube-queue-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-sql
+          path: hypercube-ratelimiter-sql
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-memory
+          path: hypercube-ratelimiter-memory
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-redis
+          path: hypercube-ratelimiter-redis
+      - uses: actions/checkout@v7
+        with:
+          repository: go-hypercube/hypercube-ratelimiter-valkey
+          path: hypercube-ratelimiter-valkey
+      - uses: actions/setup-go@v7
+        with:
+          go-version: '1.27.5'
+          cache-dependency-path: hypercube-broadcast/examples/authenticated/go.sum
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.13.1'
+          cache: npm
+          cache-dependency-path: hypercube-broadcast/examples/authenticated/clients/package-lock.json
+      - name: Install locked client dependencies and Chromium
+        working-directory: hypercube-broadcast/examples/authenticated/clients
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+      - name: Run unit and real-browser clients
+        working-directory: hypercube-broadcast/examples/authenticated/clients
+        run: |
+          npm test
+          npm run test:browser
+
   ci:
     name: CI
     if: ${{ always() }}
-    needs: [test, race, lint, dependencies]
+    needs: [test, race, lint, dependencies, sse-examples, sse-clients]
     runs-on: ubuntu-latest
     defaults:
       run:
