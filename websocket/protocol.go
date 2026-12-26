@@ -18,6 +18,7 @@ const (
 )
 
 type command struct {
+	bytes    int
 	Type     string          `json:"type"`
 	ID       string          `json:"id"`
 	Action   string          `json:"action,omitempty"`

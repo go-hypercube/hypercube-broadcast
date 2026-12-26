@@ -15,7 +15,13 @@ func (c *connection) heartbeat() {
 			return
 		case <-ticker.C:
 			ctx, cancel := context.WithTimeout(c.ctx, c.gateway.options.PongTimeout)
+			c.mu.Lock()
+			c.awaitingPong = true
+			c.mu.Unlock()
 			err := c.socket.Ping(ctx)
+			c.mu.Lock()
+			c.awaitingPong = false
+			c.mu.Unlock()
 			cancel()
 			if err != nil {
 				c.cancel()

@@ -6,67 +6,79 @@ import (
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 )
 
+func (c *connection) command(cmd command) bool {
+	c.take(cmd)
+	if cmd.Type == "request" {
+		return c.request(cmd)
+	}
+	return c.change(cmd)
+}
+
 func (c *connection) coordinate() {
 	check := time.NewTicker(c.gateway.options.RecheckInterval)
 	defer check.Stop()
+	preferCommand := true
 	for {
+		// Terminal state and a due full policy check always precede more work.
 		select {
 		case <-c.client.Done():
-			c.terminal()
+			return
+		case <-c.violation:
+			return
+		case <-c.ctx.Done():
 			return
 		default:
 		}
 		if _, err := c.client.Check(c.ctx, nil); err != nil {
-			c.terminal()
 			return
+		}
+		if preferCommand {
+			select {
+			case cmd := <-c.inbound:
+				if !c.command(cmd) {
+					return
+				}
+				preferCommand = false
+				continue
+			default:
+			}
 		}
 		event, ok, err := c.client.Poll()
 		if err != nil {
-			c.terminal()
 			return
 		}
 		if ok {
 			if _, err = c.client.Check(c.ctx, &event); err != nil {
-				c.terminal()
 				return
 			}
 			raw, err := broadcast.EncodeEvent(event, c.gateway.options.MaxEventBytes)
 			if err != nil {
 				return
 			}
-			frame := append([]byte(`{"type":"broadcast","event":`), raw...)
-			frame = append(frame, '}')
-			if c.write(c.ctx, frame) != nil {
+			data := append([]byte(`{"type":"broadcast","event":`), raw...)
+			data = append(data, '}')
+			if c.write(c.ctx, data) != nil {
 				return
 			}
+			preferCommand = true
 			continue
 		}
 		select {
 		case <-c.client.Done():
-			c.terminal()
+			return
+		case <-c.violation:
 			return
 		case <-c.ctx.Done():
 			return
 		case <-c.readFailure:
-			c.mu.Lock()
-			code := c.failure
-			c.mu.Unlock()
-			if code != 0 {
-				c.close(code, "invalid_message")
-			}
 			return
 		case <-check.C:
 		case <-c.client.Wake():
 		case cmd := <-c.inbound:
-			if cmd.Type == "request" {
-				if !c.request(cmd) {
-					return
-				}
-			} else {
-				if !c.change(cmd) {
-					return
-				}
+			if !c.command(cmd) {
+				return
 			}
+			preferCommand = false
 		}
 	}
 }

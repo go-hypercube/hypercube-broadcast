@@ -12,7 +12,7 @@ import (
 // callbackContext links action work to socket, connection, gateway and operation
 // budgets. Its small cancellation hook is always joined by the caller.
 func (c *connection) callbackContext(limit time.Duration) (context.Context, func()) {
-	ctx, cancel := context.WithTimeout(c.ctx, limit)
+	ctx, cancel := context.WithTimeout(c.application, limit)
 	done := make(chan struct{})
 	stop := context.AfterFunc(c.client.Context(), func() { defer close(done); cancel() })
 	if c.client.Context().Err() != nil {
@@ -72,6 +72,11 @@ func (c *connection) request(cmd command) bool {
 	})
 	expired = handlerCtx.Err()
 	stopHandler()
+	select {
+	case <-c.violation:
+		return false
+	default:
+	}
 	if c.ctx.Err() != nil || c.client.Context().Err() != nil {
 		return false
 	}

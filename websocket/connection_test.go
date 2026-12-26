@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -86,6 +87,8 @@ func wireEvent(channel string) broadcast.Event {
 // stalledConn blocks only application frame writes after the HTTP handshake.
 // Closing it interrupts the barrier just as a blocked network write must unblock.
 type stalledConn struct {
+	passWrites int32
+	writes     atomic.Int32
 	net.Conn
 	entered     chan struct{}
 	closed      chan struct{}
@@ -94,6 +97,9 @@ type stalledConn struct {
 }
 
 func (c *stalledConn) Write(p []byte) (int, error) {
+	if c.writes.Add(1) <= c.passWrites {
+		return c.Conn.Write(p)
+	}
 	c.enteredOnce.Do(func() { close(c.entered) })
 	<-c.closed
 	return 0, net.ErrClosed
@@ -101,6 +107,7 @@ func (c *stalledConn) Write(p []byte) (int, error) {
 func (c *stalledConn) Close() error { c.once.Do(func() { close(c.closed) }); return c.Conn.Close() }
 
 type stalledWriter struct {
+	passWrites int32
 	http.ResponseWriter
 	entered chan struct{}
 	closed  chan struct{}
@@ -111,7 +118,7 @@ func (w *stalledWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	wrapped := &stalledConn{Conn: c, entered: w.entered, closed: w.closed}
+	wrapped := &stalledConn{passWrites: w.passWrites, Conn: c, entered: w.entered, closed: w.closed}
 	rw.Writer.Reset(wrapped)
 	return wrapped, rw, nil
 }
@@ -122,7 +129,9 @@ func TestBlockedSocketWrite(t *testing.T) {
 	o.CloseTimeout = 20 * time.Millisecond
 	g := running(t, testkit.NewFanout(), o)
 	entered, closed := make(chan struct{}), make(chan struct{})
-	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { g.ServeHTTP(&stalledWriter{w, entered, closed}, r) }))
+	s := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		g.ServeHTTP(&stalledWriter{ResponseWriter: w, entered: entered, closed: closed}, r)
+	}))
 	defer s.Close()
 	ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 	defer cancel()
