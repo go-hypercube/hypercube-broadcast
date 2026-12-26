@@ -33,6 +33,7 @@ func (emptyConfig) ReadInt(string) (int64, error)     { return 0, config.ErrMiss
 func (emptyConfig) ReadFloat(string) (float64, error) { return 0, config.ErrMissingKey }
 
 type commandOptions struct {
+	transport                    string
 	applicationNamespace         string
 	backend                      BackendOptions
 	db, listen                   string
@@ -42,6 +43,7 @@ type commandOptions struct {
 
 func commandFlags(fs *flag.FlagSet) *commandOptions {
 	o := &commandOptions{}
+	fs.StringVar(&o.transport, "transport", "sse", "sse, websocket or both (plugin or standalone)")
 	fs.StringVar(&o.backend.Driver, "driver", os.Getenv("BROADCAST_DRIVER"), "explicit redis, valkey or nats driver")
 	fs.StringVar(&o.backend.Address, "endpoint", os.Getenv("BROADCAST_ENDPOINT"), "explicit backend endpoint")
 	fs.StringVar(&o.backend.Namespace, "namespace", "broadcast-example", "shared broadcast namespace")
@@ -81,6 +83,11 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
+	if o.transport != "sse" && o.transport != "websocket" && o.transport != "both" {
+		return errors.New("example: invalid transport")
+	}
+	mixedMode := o.transport == "both"
+	websocketMode = websocketMode || o.transport == "websocket" || mixedMode
 	key, err := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_KEY"))
 	if err != nil {
 		return errors.New("example: invalid key configuration")
@@ -118,12 +125,36 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 			return errors.Join(err, cleanup())
 		}
 	}
+
+	var tickets *Tickets
+	if websocketMode {
+		ticketKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_TICKET_KEY"))
+		if keyErr != nil {
+			return errors.Join(errors.New("example: invalid ticket key configuration"), cleanup())
+		}
+		tickets, err = application.NewTickets(ticketKey)
+		if err != nil {
+			return errors.Join(err, cleanup())
+		}
+	}
 	if pluginMode {
 		host, e := app.New(&app.Options{Config: emptyConfig{}, Database: application.DB, DatabaseDialect: "sqlite", Cache: application.Cache, Queue: memoryqueue.New(), Sessions: application.Sessions, Logger: slog.Default()})
 		if e != nil {
 			return errors.Join(e, cleanup())
 		}
-		integration, e := broadcastplugin.New(broadcastplugin.Options{Service: broadcast.Options{Publisher: fanout}, SSE: &so, Lifetime: life})
+		publisher := broadcast.PublisherFunc(func(ctx context.Context, event broadcast.Event) error {
+			return app.Resolve[broadcast.Publisher](host).Publish(ctx, event)
+		})
+		integrationOptions := broadcastplugin.Options{Service: broadcast.Options{Publisher: fanout}, Lifetime: life}
+		if !websocketMode || mixedMode {
+			integrationOptions.SSE = &so
+		}
+		if websocketMode {
+			options := websocketOptions(application, publisher, o)
+			integrationOptions.WebSocket = &options
+			integrationOptions.WebSocketMiddleware = []web.Middleware{web.FromMiddleware(tickets.Wrap)}
+		}
+		integration, e := broadcastplugin.New(integrationOptions)
 		if e != nil {
 			return errors.Join(e, cleanup())
 		}
@@ -131,10 +162,11 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 			return errors.Join(e, cleanup())
 		}
 		server := web.New(host, web.WithAddress(o.listen), web.WithDevelopment(true))
-		publisher := broadcast.PublisherFunc(func(ctx context.Context, event broadcast.Event) error {
-			return app.Resolve[broadcast.Publisher](host).Publish(ctx, event)
-		})
+
 		attachRoutes(server, application.Handler(publisher))
+		if websocketMode {
+			server.API("", func(r *web.Router) { r.Post("/broadcast/ws-ticket", web.FromHTTP(tickets.Handler())) })
+		}
 		err = server.Run(life)
 		cancelLife()
 		if errors.Is(err, web.ErrHandlersRunning) {
@@ -158,25 +190,9 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 		Start(context.Context) error
 		Close(context.Context) error
 	}
-	var tickets *Tickets
+
 	if websocketMode {
-		ticketKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_TICKET_KEY"))
-		if keyErr != nil {
-			return errors.Join(errors.New("example: invalid ticket key configuration"), cleanup())
-		}
-		tickets, err = application.NewTickets(ticketKey)
-		if err != nil {
-			return errors.Join(err, cleanup())
-		}
-		options := ws.DefaultOptions()
-		options.Authenticate = application.AuthenticateWebSocket
-		options.Authorize = application.Authorize
-		options.AuthorizeMessage = application.AuthorizeMessage
-		options.Handler = application.MessageHandler(service)
-		options.HeartbeatInterval = o.heartbeat
-		options.PongTimeout = min(options.PongTimeout, o.heartbeat)
-		options.RecheckInterval = o.recheck
-		options.MaxConnectionLifetime = o.lifetime
+		options := websocketOptions(application, service, o)
 		gateway, err = ws.New(fanout, options)
 	} else {
 		gateway, err = sse.New(fanout, so)
@@ -190,9 +206,47 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 		cancel()
 		return errors.Join(err, cleanup())
 	}
+
+	var secondary *sse.Gateway
+	if mixedMode {
+		secondary, err = sse.New(fanout, so)
+		if err == nil {
+			err = secondary.Start(life)
+		}
+		if err != nil {
+			cancelLife()
+			ctx, cancel := closeContext()
+			defer cancel()
+			joinErr := gateway.Close(ctx)
+			if secondary != nil {
+				joinErr = errors.Join(joinErr, secondary.Close(ctx))
+			}
+			if joinErr != nil {
+				return errors.Join(err, joinErr)
+			}
+			return errors.Join(err, cleanup())
+		}
+	}
+	closeGateways := func(ctx context.Context) error {
+		results := make(chan error, 2)
+		go func() { results <- gateway.Close(ctx) }()
+		n := 1
+		if secondary != nil {
+			n++
+			go func() { results <- secondary.Close(ctx) }()
+		}
+		var result error
+		for range n {
+			result = errors.Join(result, <-results)
+		}
+		return result
+	}
 	mux := http.NewServeMux()
 	if websocketMode {
 		mux.Handle("/broadcast/ws", tickets.Wrap(gateway))
+		if secondary != nil {
+			mux.Handle("/broadcast/events", secondary)
+		}
 		mux.Handle("/broadcast/ws-ticket", tickets.Handler())
 	} else {
 		mux.Handle("/broadcast/events", gateway)
@@ -204,7 +258,7 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 	if err != nil {
 		cancelLife()
 		ctx, cancel := closeContext()
-		_ = gateway.Close(ctx)
+		_ = closeGateways(ctx)
 		cancel()
 		return errors.Join(err, cleanup())
 	}
@@ -239,7 +293,7 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 		err = nil
 	}
 	handlersErr := requests.join(ctx)
-	joinErr := gateway.Close(ctx)
+	joinErr := closeGateways(ctx)
 	if handlersErr == nil && joinErr == nil {
 		return errors.Join(err, shutdownErr, cleanup())
 	}
@@ -301,4 +355,17 @@ func publicationFailure(err error) string {
 	default:
 		return "unavailable"
 	}
+}
+
+func websocketOptions(application *Application, publisher broadcast.Publisher, o *commandOptions) ws.Options {
+	options := ws.DefaultOptions()
+	options.Authenticate = application.AuthenticateWebSocket
+	options.Authorize = application.Authorize
+	options.AuthorizeMessage = application.AuthorizeMessage
+	options.Handler = application.MessageHandler(publisher)
+	options.HeartbeatInterval = o.heartbeat
+	options.PongTimeout = min(options.PongTimeout, o.heartbeat)
+	options.RecheckInterval = o.recheck
+	options.MaxConnectionLifetime = o.lifetime
+	return options
 }
