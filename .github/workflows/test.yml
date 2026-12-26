@@ -20,7 +20,22 @@ defaults:
     working-directory: hypercube-broadcast
 
 jobs:
+  approval:
+    name: Approve CI
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: .
+    # Opening a PR and manually starting a run need no additional approval.
+    # Configure ci-review with a required reviewer in repository settings.
+    environment:
+      name: ${{ github.event_name == 'pull_request' && github.event.action != 'opened' && 'ci-review' || 'ci-auto' }}
+    steps:
+      - name: Release CI jobs
+        run: echo "CI approved for this revision."
+
   test:
+    needs: approval
     name: Unit and protocol fixtures
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -44,6 +59,7 @@ jobs:
         run: make test
 
   race:
+    needs: approval
     name: Race and real-service contracts
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -65,6 +81,7 @@ jobs:
         run: go test -mod=readonly -race -count=1 -timeout=5m ./...
 
   lint:
+    needs: approval
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -87,6 +104,7 @@ jobs:
           working-directory: hypercube-broadcast
 
   dependencies:
+    needs: approval
     name: Readonly and tidy dependency graph
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -113,6 +131,7 @@ jobs:
           git diff --exit-code -- go.mod go.sum
 
   sse-examples:
+    needs: approval
     name: Authenticated SSE, subprocess and lifecycle acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -199,6 +218,7 @@ jobs:
           working-directory: hypercube-broadcast/examples/authenticated
 
   sse-clients:
+    needs: approval
     name: Native cookie and bearer clients in Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -291,7 +311,7 @@ jobs:
   ci:
     name: CI
     if: ${{ always() }}
-    needs: [test, race, lint, dependencies, sse-examples, sse-clients]
+    needs: [approval, test, race, lint, dependencies, sse-examples, sse-clients]
     runs-on: ubuntu-latest
     defaults:
       run:
