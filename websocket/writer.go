@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"net"
 	"net/http"
+	"sync"
 	"time"
 )
 
@@ -12,7 +13,9 @@ import (
 // force-close even while SDK Close is waiting for its fixed handshake timeout.
 type upgradeWriter struct {
 	http.ResponseWriter
-	raw net.Conn
+	raw    net.Conn
+	mu     sync.Mutex
+	closed bool
 }
 
 func (w *upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
@@ -24,6 +27,22 @@ func (w *upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
 		_ = c.Close()
 		return nil, nil, err
 	}
+	w.mu.Lock()
 	w.raw = c
+	if w.closed {
+		_ = c.Close()
+	}
+	w.mu.Unlock()
 	return c, rw, nil
+}
+
+// interrupt is safe before, during or after Hijack. A late socket is closed
+// before SDK workers can retain it; all raw socket access uses this mutex.
+func (w *upgradeWriter) interrupt() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.closed = true
+	if w.raw != nil {
+		_ = w.raw.Close()
+	}
 }

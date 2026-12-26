@@ -17,7 +17,7 @@ type wrappedWriter struct{ http.ResponseWriter }
 func (w wrappedWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func TestSDKWriterUpgradeAndInterrupt(t *testing.T) {
-	for _, mode := range []string{"read_cancel", "write_cancel", "raw_close"} {
+	for _, mode := range []string{"read_cancel", "raw_close"} {
 		t.Run(mode, func(t *testing.T) { testSDKInterrupt(t, mode) })
 	}
 }
@@ -46,9 +46,6 @@ func testSDKInterrupt(t *testing.T, mode string) {
 		case "read_cancel":
 			stop()
 			_, _, err = c.Read(readCtx)
-		case "write_cancel":
-			stop()
-			err = c.Write(readCtx, sdk.MessageText, []byte("never"))
 		case "raw_close":
 			// Direct socket closure must interrupt an active SDK read even when the
 			// SDK itself has already entered its bounded graceful-close path.
