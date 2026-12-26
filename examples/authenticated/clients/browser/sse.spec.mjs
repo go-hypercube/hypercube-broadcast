@@ -23,8 +23,11 @@ async function stop(){
  if(child&&child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');const kill=setTimeout(()=>child.kill('SIGKILL'),10000);try{const result=await exit;if(result.code!==0)throw new Error('SSE server failed graceful shutdown');}finally{clearTimeout(kill);}}
  pause();if(proxy)await new Promise(resolve=>proxy.close(resolve));if(directory)rmSync(directory,{recursive:true,force:true});
 }
-test.beforeAll(async()=>{
+// Each test owns its server, database (including auth rate budgets), proxy and
+// temporary binaries. Teardown joins the server and sockets before removing them.
+test.beforeEach(async()=>{
  test.setTimeout(150000);
+ child=null;proxy=null;exit=null;paused=false;
  directory=mkdtempSync(path.join(tmpdir(),'hypercube-browser-'));const binary=path.join(directory,'sse-server');password='Example-'+randomBytes(20).toString('hex');
  execFileSync('go',['build','-race','-o',binary,'./cmd/sse'],{cwd:'..',env:{...process.env,GOTOOLCHAIN:'local'},timeout:120000,stdio:['ignore','pipe','pipe']});
  worker=path.join(directory,'worker');execFileSync('go',['build','-race','-o',worker,'./cmd/worker'],{cwd:'..',env:{...process.env,GOTOOLCHAIN:'local'},timeout:120000,stdio:['ignore','pipe','pipe']});
@@ -32,7 +35,7 @@ test.beforeAll(async()=>{
  exit=new Promise(resolve=>child.once('exit',(code,signal)=>resolve({code,signal})));let output='',diagnostic='';child.stderr.on('data',data=>{if(diagnostic.length<65536)diagnostic+=data.toString().slice(0,65536-diagnostic.length);});
  base=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server readiness timed out')),15000);child.once('error',error=>{clearTimeout(timer);reject(error);});child.once('exit',()=>{clearTimeout(timer);reject(new Error('server exited before readiness: '+diagnostic));});child.stdout.on('data',data=>{output+=data.toString();if(output.length>8192){clearTimeout(timer);reject(new Error('oversized readiness record'));return;}const end=output.indexOf('\n');if(end>=0){clearTimeout(timer);try{resolve('http://'+JSON.parse(output.slice(0,end)).listening);}catch{reject(new Error('invalid readiness record'));}}});});
 });
-test.afterAll(stop);
+test.afterEach(stop);
 async function connect(page,bearer){
  await page.goto(base+(bearer?'/web/bearer.html':'/web/cookie.html'));
  await page.evaluate(async({bearer,password})=>{
@@ -54,12 +57,18 @@ test('native cookie reset refetches and reconnects after shared backend restorat
  await connect(page,false);const before=await page.evaluate(()=>window.__refetches);pause();await page.waitForFunction(()=>window.__states.some(state=>state.status==='reset'));paused=false;
  await page.waitForFunction(()=>window.__states.filter(state=>state.status==='connected').length>=2);await page.waitForFunction(before=>window.__refetches>before,before);await promisify(execFile)(worker,['--driver','redis','--endpoint',backend,'--namespace',namespace,'--id','browser-after-recovery'],{env:{...process.env,BROADCAST_USERNAME:process.env.BROADCAST_TEST_REDIS_USERNAME??'',BROADCAST_PASSWORD:process.env.BROADCAST_TEST_REDIS_PASSWORD??''},timeout:15000,maxBuffer:65536});await page.waitForFunction(()=>window.__events.some(event=>event.id==='browser-after-recovery'));await page.evaluate(()=>window.__client.close());
 });
+async function signInDemo(page){
+ await page.locator('[name=password]').fill(password);
+ const response=page.waitForResponse(response=>new URL(response.url()).pathname==='/demo/login'&&response.request().method()==='POST');
+ await page.locator('#login button').click();
+ expect((await response).status(),'demo login must succeed before waiting for a snapshot').toBe(200);
+}
 for(const bearer of [false,true])test(`demo ${bearer?'bearer':'cookie'} clears previous identity state and disables revoked publication`,async({page})=>{
  await page.goto(base+(bearer?'/web/bearer.html':'/web/cookie.html'));
- await page.locator('[name=email]').fill('alice@example.test');await page.locator('[name=password]').fill(password);await page.locator('#login button').click();
+ await page.locator('[name=email]').fill('alice@example.test');await signInDemo(page);
  await expect(page.locator('#snapshot')).toContainText('orders.42');await expect(page.locator('#publish')).toBeEnabled();
  await page.locator('#stop').click();await expect(page.locator('#snapshot')).toHaveText('');await expect(page.locator('#publish')).toBeDisabled();
- await page.locator('[name=password]').fill(password);await page.locator('#login button').click();await expect(page.locator('#snapshot')).toContainText('orders.42');
+ await signInDemo(page);await expect(page.locator('#snapshot')).toContainText('orders.42');
  // Cookie logout is server-authoritative; bearer revocation is exercised by the
  // client smoke above. A controlled membership removal is not needed for UI state.
  if(!bearer){expect(await page.evaluate(()=>fetch('/demo/revoke',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'}).then(r=>r.status))).toBe(204);await expect(page.locator('#status')).toHaveText('Sign in required');await expect(page.locator('#snapshot')).toHaveText('');await expect(page.locator('#publish')).toBeDisabled();}
