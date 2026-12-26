@@ -97,13 +97,21 @@ func childEnv(key []byte, user, password string) []string {
 			env = append(env, item)
 		}
 	}
-	return append(env, "BROADCAST_EXAMPLE_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
+	return append(env, "BROADCAST_EXAMPLE_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_EXAMPLE_TICKET_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
 }
 
-func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver, endpoint, namespace, user, password string) *gatewayProcess {
+func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver, endpoint, namespace, user, password string, transport ...string) *gatewayProcess {
 	t.Helper()
 	p := &gatewayProcess{done: make(chan struct{}), output: &childOutput{}}
-	p.command = exec.Command(binary, "--driver", driver, "--endpoint", endpoint, "--namespace", namespace, "--app-namespace", a.Options().Namespace, "--db", a.Options().DatabasePath, "--listen", "127.0.0.1:0", "--heartbeat", "100ms", "--recheck", "50ms")
+	listen := "127.0.0.1:0"
+	pluginExecutable := filepath.Base(binary) == "plugin"
+	if pluginExecutable {
+		listen = availableAddress(t)
+	}
+	p.command = exec.Command(binary, "--driver", driver, "--endpoint", endpoint, "--namespace", namespace, "--app-namespace", a.Options().Namespace, "--db", a.Options().DatabasePath, "--listen", listen, "--heartbeat", "100ms", "--recheck", "50ms")
+	if len(transport) > 0 {
+		p.command.Args = append(p.command.Args, "--transport", transport[0])
+	}
 	p.command.Env = childEnv(a.Options().Key, user, password)
 	p.command.Stderr = p.output
 	var err error
@@ -117,6 +125,25 @@ func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver
 	}
 	go func() { p.err = p.command.Wait(); close(p.done) }()
 	t.Cleanup(func() { p.stop(t) })
+	if pluginExecutable {
+		p.address = listen
+		ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
+		defer cancel()
+		for {
+			connection, err := (&net.Dialer{}).DialContext(ctx, "tcp", listen)
+			if err == nil {
+				_ = connection.Close()
+				return p
+			}
+			select {
+			case <-p.done:
+				t.Fatal("plugin exited before listening", p.output.String())
+			case <-ctx.Done():
+				t.Fatal("plugin did not listen", ctx.Err())
+			case <-time.After(10 * time.Millisecond):
+			}
+		}
+	}
 	ready := make(chan string, 1)
 	scanned := make(chan struct{})
 	go func() {

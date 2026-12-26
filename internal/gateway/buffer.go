@@ -88,3 +88,45 @@ func (c *Client) Next(ctx context.Context) (broadcast.Event, error) {
 		}
 	}
 }
+
+// Done signals terminal connection lifetime independently of queue notification.
+func (c *Client) Done() <-chan struct{} { return c.life.Done() }
+
+// Wake coalesces queue notifications for one select-based transport coordinator.
+// Drain Poll until empty; a stale notification is harmless. It is never closed.
+func (c *Client) Wake() <-chan struct{} { return c.notify }
+
+// Poll retrieves one queued event without waiting or starting a forwarding
+// worker. Like Next, it has one consumer and prefers terminal state.
+func (c *Client) Poll() (broadcast.Event, bool, error) {
+	c.mu.Lock()
+	if c.terminal != nil {
+		err := c.terminal
+		c.mu.Unlock()
+		return broadcast.Event{}, false, err
+	}
+	if err := c.life.Err(); err != nil {
+		c.mu.Unlock()
+		c.fail(err, "expired")
+		return broadcast.Event{}, false, err
+	}
+	if len(c.queue) == 0 {
+		c.mu.Unlock()
+		return broadcast.Event{}, false, nil
+	}
+	q := c.queue[0]
+	c.queue[0] = queuedEvent{}
+	c.queue = c.queue[1:]
+	c.bytes -= len(q.raw)
+	if len(c.queue) == 0 {
+		c.queue = nil
+	}
+	c.mu.Unlock()
+	e, err := broadcast.DecodeEvent(q.raw, c.engine.options.MaxEventBytes)
+	return e, true, err
+}
+
+// Context supplies the read-only client lifetime for transport callback budgets.
+// Adapters must not use it as the socket reader context: terminal controls need
+// a separate bounded write opportunity after policy termination.
+func (c *Client) Context() context.Context { return c.life }

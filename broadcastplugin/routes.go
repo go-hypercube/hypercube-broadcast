@@ -15,12 +15,20 @@ func (p *Plugin) RegisterRoutes(router *web.Router) error {
 	if p.closed {
 		return broadcast.ErrClosed
 	}
-	if p.gateway == nil {
+	if p.gateway == nil && p.socket == nil {
 		return nil
 	}
 	if !p.registered || router == nil {
 		return broadcast.ErrInvalidOptions
 	}
-	router.API(path.Dir(p.path), func(r *web.Router) { r.Middleware(p.middleware...); r.Get(path.Base(p.path), web.FromHTTP(p.gateway)) })
+	if p.gateway != nil {
+		router.API(path.Dir(p.path), func(r *web.Router) { r.Middleware(p.middleware...); r.Get(path.Base(p.path), web.FromHTTP(p.gateway)) })
+	}
+	if p.socket != nil {
+		router.API(path.Dir(p.socketPath), func(r *web.Router) {
+			r.Middleware(p.socketMiddleware...)
+			r.Get(path.Base(p.socketPath), web.FromHTTP(p.socket))
+		})
+	}
 	return nil
 }

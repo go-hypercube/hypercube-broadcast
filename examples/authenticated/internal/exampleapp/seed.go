@@ -66,6 +66,16 @@ func (a *Application) Seed(parent context.Context, password string) error {
 		if err = a.SetPermission(ctx, user.id, user.channel, true); err != nil {
 			return err
 		}
+		room := "room.7"
+		if user.id == BobID {
+			room = "room.8"
+		}
+		if err = a.SetPermission(ctx, user.id, room, true); err != nil {
+			return err
+		}
+		if err = a.SetActionPermission(ctx, user.id, room, true); err != nil {
+			return err
+		}
 	}
 	return nil
 }

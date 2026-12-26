@@ -1,0 +1,9 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>WebSocket broadcasting</title><link rel="stylesheet" href="/web/demo.css">
+<main><h1>WebSocket broadcasting</h1><p>Requests, correlated results, and shared broadcasts. A lost reply has an unknown outcome. Reconnect refreshes state and never resends an action.</p>
+<form id="login"><label>Email <input name="email" type="email" value="alice@example.test" required></label><label>Password <input name="password" type="password" required></label><label>Authentication <select id="mode"><option value="cookie">Cookie</option><option value="bearer">Bearer ticket</option></select></label><button>Connect</button></form>
+<p id="connection" role="status">Disconnected</p><button id="stop" type="button">Disconnect</button>
+<form id="chat"><label>Room ID <input id="room" value="7" maxlength="64" required></label><label>Message <input id="text" maxlength="1000" required></label><button id="send" disabled>Send once</button></form><p id="outcome" role="status"></p>
+<form id="membership"><label>Exact channel <input id="channel" value="room.7" maxlength="200"></label><button id="subscribe" type="button" disabled>Subscribe</button><button id="unsubscribe" type="button" disabled>Unsubscribe</button></form>
+<p>Subscribed: <output id="channels"></output></p><h2>Authoritative state</h2><pre id="snapshot"></pre><h2>Latest broadcast</h2><pre id="event"></pre>
+</main><script type="module" src="/web/websocket.mjs"></script></html>

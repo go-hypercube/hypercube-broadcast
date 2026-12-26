@@ -132,7 +132,7 @@ jobs:
 
   sse-examples:
     needs: approval
-    name: Authenticated SSE, subprocess and lifecycle acceptance
+    name: SSE and WebSocket subprocess, mixed transport and lifecycle acceptance
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -145,6 +145,10 @@ jobs:
       nats:
         image: nats:2.15.3
         ports: ['14222:4222']
+    env:
+      BROADCAST_TEST_REDIS_ADDR: 127.0.0.1:16379
+      BROADCAST_TEST_VALKEY_ADDR: 127.0.0.1:16380
+      BROADCAST_TEST_NATS_URL: nats://127.0.0.1:14222
     steps:
       - uses: actions/checkout@v7
         with:
@@ -205,6 +209,9 @@ jobs:
         with:
           go-version: '1.27.5'
           cache-dependency-path: hypercube-broadcast/examples/authenticated/go.sum
+      - uses: actions/setup-node@v7.2.0
+        with:
+          node-version: '24.13.1'
       - name: Verify isolated dependency graph and complete race suite
         working-directory: hypercube-broadcast/examples/authenticated
         run: |
@@ -219,7 +226,7 @@ jobs:
 
   sse-clients:
     needs: approval
-    name: Native cookie and bearer clients in Chromium
+    name: SSE and WebSocket cookie/bearer clients in Chromium
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -232,6 +239,10 @@ jobs:
       nats:
         image: nats:2.15.3
         ports: ['14222:4222']
+    env:
+      BROADCAST_TEST_REDIS_ADDR: 127.0.0.1:16379
+      BROADCAST_TEST_VALKEY_ADDR: 127.0.0.1:16380
+      BROADCAST_TEST_NATS_URL: nats://127.0.0.1:14222
     steps:
       - uses: actions/checkout@v7
         with:
@@ -306,7 +317,7 @@ jobs:
         working-directory: hypercube-broadcast/examples/authenticated/clients
         run: |
           npm test
-          npm run test:browser
+          npm run test:browser:acceptance
 
   ci:
     name: CI
