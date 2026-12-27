@@ -126,3 +126,5 @@ lint and readonly dependency jobs; its aggregate job requires every result succe
 This development checkout uses sibling replacements and unreleased placeholder
 requirements. Consumers use normal published module versions after coordinated
 release, without copying those replacements. See [release prerequisites](docs/release.md).
+
+Shared application cache and queue are optional. Injected resources remain caller-owned. Synchronous operations need no shared application cache or queue.

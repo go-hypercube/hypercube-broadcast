@@ -19,13 +19,12 @@ import (
 	"github.com/go-hypercube/hypercube-broadcast/broadcastplugin"
 	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/exampleapp"
 	"github.com/go-hypercube/hypercube-broadcast/sse"
-	memoryqueue "github.com/go-hypercube/hypercube-queue-memory"
 )
 
 func framework(t *testing.T) *app.App {
 	t.Helper()
 	a := authApp(t)
-	host, err := app.New(&app.Options{Config: settings{}, Database: a.DB, DatabaseDialect: "sqlite", Cache: a.Cache, Queue: memoryqueue.New(), Sessions: a.Sessions, Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	host, err := app.New(&app.Options{Config: settings{}, Database: a.DB, DatabaseDialect: "sqlite", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}
