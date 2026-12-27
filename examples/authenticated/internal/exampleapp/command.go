@@ -76,7 +76,7 @@ func RunWebSocketServer(parent context.Context, args []string) error {
 	return runServer(parent, args, false, true)
 }
 
-func runServer(parent context.Context, args []string, pluginMode, websocketMode bool) error {
+func runServer(parent context.Context, args []string, pluginMode, websocketMode bool) (result error) {
 	fs := flag.NewFlagSet("sse-example", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	o := commandFlags(fs)
@@ -94,7 +94,15 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 	}
 	life, cancelLife := context.WithCancel(parent)
 	defer cancelLife()
-	application, err := Open(life, Options{DatabasePath: o.db, Key: key, Namespace: o.applicationNamespace})
+	cfg, err := config.NewEnvConfig("")
+	if err != nil {
+		return err
+	}
+	notifications, protector, err := notificationConfig(cfg)
+	if err != nil {
+		return err
+	}
+	application, err := Open(life, Options{DatabasePath: o.db, Key: key, Namespace: o.applicationNamespace, Notifications: notifications, JobPayloadEncryption: protector})
 	if err != nil {
 		return err
 	}
@@ -103,11 +111,45 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 		_ = application.Close()
 		return err
 	}
+	notificationCtx, cancelNotifications := context.WithCancel(life)
+	notificationDone := make(chan struct{})
+	var notificationErr error
+	go func() {
+		defer close(notificationDone)
+		notificationErr = application.RunNotifications(notificationCtx)
+		if notificationCtx.Err() == nil {
+			cancelLife()
+		}
+	}()
+	// joinNotifications returns only join failures; a worker failure is propagated
+	// by the final defer after resources have safely been released.
+	joinNotifications := func(ctx context.Context) error {
+		cancelNotifications()
+		select {
+		case <-notificationDone:
+			return nil
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	defer func() {
+		cancelLife()
+		ctx, stop := closeContext()
+		defer stop()
+		if err := joinNotifications(ctx); err != nil {
+			result = errors.Join(result, err)
+		} else {
+			result = errors.Join(result, notificationErr)
+		}
+	}()
 	// On an honest timeout, keep resources retained until their borrowers actually
 	// stop. Protected framework ErrHandlersRunning must never release live stores.
 	cleanup := func() error {
 		ctx, cancel := closeContext()
 		defer cancel()
+		if err := joinNotifications(ctx); err != nil {
+			return err
+		}
 		if err := fanout.Close(ctx); err != nil {
 			return err
 		}

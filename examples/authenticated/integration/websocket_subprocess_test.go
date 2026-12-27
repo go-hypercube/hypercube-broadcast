@@ -168,7 +168,7 @@ func workerChannel(t *testing.T, binary string, a *exampleapp.Application, drive
 	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
 	defer cancel()
 	command := exec.CommandContext(ctx, binary, "--driver", driver, "--endpoint", endpoint, "--namespace", namespace, "--id", id, "--channel", channel, "--data", `{"changed":true}`)
-	command.Env = childEnv(a.Options().Key, user, password)
+	command.Env = childEnv(t, a.Options().Key, user, password)
 	output := &childOutput{}
 	command.Stdout = output
 	command.Stderr = output

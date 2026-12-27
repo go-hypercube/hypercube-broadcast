@@ -10,13 +10,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/testdelivery"
+
 	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/exampleapp"
 	"github.com/go-hypercube/hypercube-broadcast/sse"
 )
 
 func authApp(t *testing.T) *exampleapp.Application {
 	t.Helper()
-	a, err := exampleapp.Open(t.Context(), exampleapp.Options{DatabasePath: filepath.Join(t.TempDir(), "auth.sqlite"), Key: []byte(strings.Repeat("k", 32)), Namespace: "test"})
+	notifications, protector, _ := testdelivery.Options(t)
+	a, err := exampleapp.Open(t.Context(), exampleapp.Options{Notifications: notifications, JobPayloadEncryption: protector, DatabasePath: filepath.Join(t.TempDir(), "auth.sqlite"), Key: []byte(strings.Repeat("k", 32)), Namespace: "test"})
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -1,4 +1,5 @@
 import {test,expect} from 'playwright/test';
+import {notificationSMTP} from './notification-fixture.mjs';
 import {spawn,execFileSync,execFile} from 'node:child_process';
 import {promisify} from 'node:util';
 import {mkdtempSync,rmSync} from 'node:fs';
@@ -7,7 +8,7 @@ import path from 'node:path';
 import {randomBytes} from 'node:crypto';
 import net from 'node:net';
 
-let directory,child,base,password,proxy,exit,worker,backend,namespace;
+let smtp,directory,child,base,password,proxy,exit,worker,backend,namespace;
 const sockets=new Set();let paused=false;
 const endpoint=process.env.BROADCAST_TEST_REDIS_ADDR??'127.0.0.1:16379';
 async function startProxy(){
@@ -21,7 +22,7 @@ async function startProxy(){
 function pause(){paused=true;for(const socket of sockets)socket.destroy();}
 async function stop(){
  if(child&&child.exitCode===null&&child.signalCode===null){child.kill('SIGTERM');const kill=setTimeout(()=>child.kill('SIGKILL'),10000);try{const result=await exit;if(result.code!==0)throw new Error('SSE server failed graceful shutdown');}finally{clearTimeout(kill);}}
- pause();if(proxy)await new Promise(resolve=>proxy.close(resolve));if(directory)rmSync(directory,{recursive:true,force:true});
+ if(smtp){await smtp.close();smtp=null;}pause();if(proxy)await new Promise(resolve=>proxy.close(resolve));if(directory)rmSync(directory,{recursive:true,force:true});
 }
 // Each test owns its server, database (including auth rate budgets), proxy and
 // temporary binaries. Teardown joins the server and sockets before removing them.
@@ -31,7 +32,7 @@ test.beforeEach(async()=>{
  directory=mkdtempSync(path.join(tmpdir(),'hypercube-browser-'));const binary=path.join(directory,'sse-server');password='Example-'+randomBytes(20).toString('hex');
  execFileSync('go',['build','-race','-o',binary,'./cmd/sse'],{cwd:'..',env:{...process.env,GOTOOLCHAIN:'local'},timeout:120000,stdio:['ignore','pipe','pipe']});
  worker=path.join(directory,'worker');execFileSync('go',['build','-race','-o',worker,'./cmd/worker'],{cwd:'..',env:{...process.env,GOTOOLCHAIN:'local'},timeout:120000,stdio:['ignore','pipe','pipe']});
- backend=await startProxy();namespace='browser-'+randomBytes(8).toString('hex');child=spawn(binary,['--driver','redis','--endpoint',backend,'--db',path.join(directory,'app.sqlite'),'--listen','127.0.0.1:0','--namespace',namespace,'--app-namespace','browser-auth','--seed','--recheck','20ms','--heartbeat','20ms'],{env:{...process.env,BROADCAST_EXAMPLE_KEY:randomBytes(32).toString('base64'),BROADCAST_EXAMPLE_PASSWORD:password,BROADCAST_USERNAME:process.env.BROADCAST_TEST_REDIS_USERNAME??'',BROADCAST_PASSWORD:process.env.BROADCAST_TEST_REDIS_PASSWORD??''},stdio:['ignore','pipe','pipe']});
+ backend=await startProxy();namespace='browser-'+randomBytes(8).toString('hex');smtp=await notificationSMTP(directory);child=spawn(binary,['--driver','redis','--endpoint',backend,'--db',path.join(directory,'app.sqlite'),'--listen','127.0.0.1:0','--namespace',namespace,'--app-namespace','browser-auth','--seed','--recheck','20ms','--heartbeat','20ms'],{env:{...process.env,...smtp.environment,BROADCAST_EXAMPLE_KEY:randomBytes(32).toString('base64'),BROADCAST_EXAMPLE_PASSWORD:password,BROADCAST_USERNAME:process.env.BROADCAST_TEST_REDIS_USERNAME??'',BROADCAST_PASSWORD:process.env.BROADCAST_TEST_REDIS_PASSWORD??''},stdio:['ignore','pipe','pipe']});
  exit=new Promise(resolve=>child.once('exit',(code,signal)=>resolve({code,signal})));let output='',diagnostic='';child.stderr.on('data',data=>{if(diagnostic.length<65536)diagnostic+=data.toString().slice(0,65536-diagnostic.length);});
  base=await new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(new Error('server readiness timed out')),15000);child.once('error',error=>{clearTimeout(timer);reject(error);});child.once('exit',()=>{clearTimeout(timer);reject(new Error('server exited before readiness: '+diagnostic));});child.stdout.on('data',data=>{output+=data.toString();if(output.length>8192){clearTimeout(timer);reject(new Error('oversized readiness record'));return;}const end=output.indexOf('\n');if(end>=0){clearTimeout(timer);try{resolve('http://'+JSON.parse(output.slice(0,end)).listening);}catch{reject(new Error('invalid readiness record'));}}});});
 });

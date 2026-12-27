@@ -21,6 +21,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/testdelivery"
+
 	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/exampleapp"
 )
 
@@ -49,6 +51,8 @@ type gatewayProcess struct {
 	output  *childOutput
 	pipe    io.ReadCloser
 	address string
+	// mail receives SMTP DATA accepted by this process fixture.
+	mail <-chan string
 }
 
 func (p *gatewayProcess) stop(t *testing.T) {
@@ -90,10 +94,11 @@ func buildBinary(t *testing.T, name string) string {
 	return path
 }
 
-func childEnv(key []byte, user, password string) []string {
+func childEnv(t *testing.T, key []byte, user, password string) []string {
+	t.Helper()
 	var env []string
 	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "BROADCAST_") {
+		if !strings.HasPrefix(item, "BROADCAST_") && !strings.HasPrefix(item, "MAIL_") && !strings.HasPrefix(item, "NOTIFICATION_") && !strings.HasPrefix(item, "JOB_PAYLOAD_") && !strings.HasPrefix(item, "SSL_CERT_FILE=") {
 			env = append(env, item)
 		}
 	}
@@ -112,7 +117,9 @@ func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver
 	if len(transport) > 0 {
 		p.command.Args = append(p.command.Args, "--transport", transport[0])
 	}
-	p.command.Env = childEnv(a.Options().Key, user, password)
+	deliveryEnv, messages := testdelivery.Environment(t)
+	p.mail = messages
+	p.command.Env = append(childEnv(t, a.Options().Key, user, password), deliveryEnv...)
 	p.command.Stderr = p.output
 	var err error
 	p.pipe, err = p.command.StdoutPipe()
@@ -182,7 +189,7 @@ func publishWorker(t *testing.T, binary string, a *exampleapp.Application, drive
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--driver", driver, "--endpoint", endpoint, "--namespace", namespace, "--id", id, "--channel", "orders.42", "--data", `{"changed":true}`)
-	cmd.Env = childEnv(a.Options().Key, user, password)
+	cmd.Env = childEnv(t, a.Options().Key, user, password)
 	out := &childOutput{}
 	cmd.Stdout = out
 	cmd.Stderr = out
