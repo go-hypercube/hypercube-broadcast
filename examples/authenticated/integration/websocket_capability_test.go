@@ -9,7 +9,9 @@ import (
 	"time"
 
 	sdk "github.com/coder/websocket"
+	"github.com/go-hypercube/go-hypercube/session"
 	"github.com/go-hypercube/go-hypercube/web"
+	memorycache "github.com/go-hypercube/hypercube-cache-memory"
 )
 
 // This proof uses the actual framework response writer and route tracker.
@@ -17,7 +19,11 @@ func TestSDKHypercubeWriterUpgrade(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 	defer cancel()
 	host := framework(t)
-	server := web.New(host, web.WithDevelopment(true), web.WithCSRFKey([]byte(strings.Repeat("k", 32))))
+	sessions, err := session.New(session.Options{Store: session.CacheStore{Cache: memorycache.New()}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	server := web.New(host, web.WithSessionProvider(sessions), web.WithDevelopment(true), web.WithCSRFKey([]byte(strings.Repeat("k", 32))))
 	joined := make(chan error, 1)
 	server.Get("/ws", func(c *web.Context) error {
 		socket, err := sdk.Accept(c.Response, c.Request, &sdk.AcceptOptions{Subprotocols: []string{"hypercube.broadcast.v1"}, CompressionMode: sdk.CompressionDisabled})
