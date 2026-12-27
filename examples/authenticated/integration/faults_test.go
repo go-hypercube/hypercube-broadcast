@@ -202,7 +202,7 @@ func publishUncertain(t *testing.T, binary string, a *exampleapp.Application, dr
 	ctx, cancel := context.WithTimeout(t.Context(), 15*time.Second)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, binary, "--driver", driver, "--endpoint", endpoint, "--namespace", namespace, "--id", "uncertain-once", "--channel", "orders.42")
-	cmd.Env = childEnv(a.Options().Key, user, password)
+	cmd.Env = childEnv(t, a.Options().Key, user, password)
 	out, diagnostic := &childOutput{}, &childOutput{}
 	cmd.Stdout = out
 	cmd.Stderr = diagnostic

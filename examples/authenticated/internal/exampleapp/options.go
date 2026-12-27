@@ -4,19 +4,32 @@ package exampleapp
 
 import (
 	"errors"
+	"maps"
 	"net/http"
 	"time"
+
+	"github.com/go-hypercube/go-hypercube/job/payload"
+	notification "github.com/go-hypercube/hypercube-notification"
 )
 
 // Options selects shared application state. All gateway processes must use the
 // same database, namespace and key; stores are never replaced by per-process maps.
 type Options struct {
-	DatabasePath          string
-	Key                   []byte
+	// DatabasePath selects the shared SQLite file.
+	DatabasePath string
+	// Key protects auth state independently from queued job payloads.
+	Key []byte
+	// CookieName and Namespace select shared session and storage scopes.
 	CookieName, Namespace string
-	Timeout               time.Duration
+	// Timeout bounds application operations.
+	Timeout time.Duration
+	// Notifications supplies mail channels and explicitly enabled queue configuration.
+	Notifications notification.Options
+	// JobPayloadEncryption protects notification jobs independently of auth keys.
+	JobPayloadEncryption *payload.Protector
 }
 
+// normalize validates application settings and detaches mutable option containers.
 func normalize(o Options) (Options, error) {
 	if o.CookieName == "" {
 		o.CookieName = "broadcast_session"
@@ -30,6 +43,13 @@ func normalize(o Options) (Options, error) {
 	if o.DatabasePath == "" || len(o.Key) != 32 || o.Timeout < 0 || (&http.Cookie{Name: o.CookieName, Value: "valid"}).Valid() != nil {
 		return o, errors.New("example: invalid application options")
 	}
+	return cloneOptions(o), nil
+}
+
+// cloneOptions detaches mutable containers while borrowing immutable collaborators.
+func cloneOptions(o Options) Options {
 	o.Key = append([]byte(nil), o.Key...)
-	return o, nil
+	o.Notifications.Channels = append([]notification.Channel(nil), o.Notifications.Channels...)
+	o.Notifications.Queue.ChannelQueues = maps.Clone(o.Notifications.Queue.ChannelQueues)
+	return o
 }

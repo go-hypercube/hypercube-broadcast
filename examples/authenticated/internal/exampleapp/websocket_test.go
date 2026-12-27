@@ -14,13 +14,16 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/testdelivery"
+
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	ws "github.com/go-hypercube/hypercube-broadcast/websocket"
 )
 
 func websocketApp(t *testing.T) *Application {
 	t.Helper()
-	a, err := Open(t.Context(), Options{DatabasePath: filepath.Join(t.TempDir(), "ws.sqlite"), Key: []byte(strings.Repeat("k", 32))})
+	notifications, protector, _ := testdelivery.Options(t)
+	a, err := Open(t.Context(), Options{Notifications: notifications, JobPayloadEncryption: protector, DatabasePath: filepath.Join(t.TempDir(), "ws.sqlite"), Key: []byte(strings.Repeat("k", 32))})
 	if err != nil {
 		t.Fatal(err)
 	}

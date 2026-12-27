@@ -12,7 +12,10 @@ require (
 	github.com/go-hypercube/hypercube-broadcast-redis v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-valkey v0.0.0
 	github.com/go-hypercube/hypercube-cache-sql v0.0.0
+	github.com/go-hypercube/hypercube-mail v0.0.0
+	github.com/go-hypercube/hypercube-notification v0.0.0
 	github.com/go-hypercube/hypercube-queue-memory v0.0.0
+	github.com/go-hypercube/hypercube-queue-sql v0.0.0
 	github.com/go-hypercube/hypercube-ratelimiter-sql v0.0.0
 	github.com/mattn/go-sqlite3 v1.14.52
 	github.com/nats-io/nats.go v1.56.0
@@ -26,6 +29,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-co-op/gocron/v2 v2.22.0 // indirect
+	github.com/go-hypercube/hypercube-sms v0.0.0 // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
@@ -44,6 +48,7 @@ require (
 	github.com/pquerna/otp v1.5.0 // indirect
 	github.com/robfig/cron/v3 v3.0.1 // indirect
 	github.com/ugorji/go/codec v1.3.2 // indirect
+	github.com/yuin/goldmark v1.8.7 // indirect
 	go.mongodb.org/mongo-driver/v2 v2.10.1 // indirect
 	go.uber.org/atomic v1.11.0 // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
@@ -82,3 +87,11 @@ replace github.com/go-hypercube/hypercube-broadcast-redis => ../../../hypercube-
 replace github.com/go-hypercube/hypercube-broadcast-valkey => ../../../hypercube-broadcast-valkey
 
 replace github.com/go-hypercube/hypercube-broadcast-nats => ../../../hypercube-broadcast-nats
+
+replace github.com/go-hypercube/hypercube-notification => ../../../hypercube-notification
+
+replace github.com/go-hypercube/hypercube-mail => ../../../hypercube-mail
+
+replace github.com/go-hypercube/hypercube-sms => ../../../hypercube-sms
+
+replace github.com/go-hypercube/hypercube-queue-sql => ../../../hypercube-queue-sql

@@ -6,6 +6,14 @@ Start the workspace test services, then prepare local secrets without committing
 
 ```sh
 export BROADCAST_EXAMPLE_KEY="$(openssl rand -base64 32)"
+export MAIL_FROM="demo@example.com"
+export MAIL_SMTP_ADDRESS="smtp.example.com:587"
+export MAIL_SMTP_USERNAME="demo@example.com"
+read -rs MAIL_SMTP_PASSWORD
+export MAIL_SMTP_PASSWORD
+export NOTIFICATION_QUEUE_ENABLED=true
+export JOB_PAYLOAD_ACTIVE_KEY_ID=notifications-v1
+export JOB_PAYLOAD_KEYS="{\"notifications-v1\":\"$(openssl rand -base64 32)\"}"
 read -rs BROADCAST_EXAMPLE_PASSWORD
 export BROADCAST_EXAMPLE_PASSWORD
 
@@ -112,3 +120,24 @@ Redis/Valkey/NATS; actions cross instances and transport types. A controlled Upg
 proxy loses a committed result, stops A, and a real client reports OutcomeUnknown,
 reconnects to B with a fresh ticket, and observes exactly one application state change.
 No total-order or durable-delivery promise follows from those tests.
+
+Email authentication requires a mail channel, an explicitly enabled notification
+queue, and an independent job payload keyring even though registration is disabled.
+The shared `MAIL_*`, `NOTIFICATION_*`, and `JOB_PAYLOAD_*` settings above apply to
+all server commands; SMS configuration is unnecessary. SMTP uses verified STARTTLS
+by default; set `MAIL_SMTP_IMPLICIT_TLS=true` for implicit TLS. Keep the job keyring
+separate from `BROADCAST_EXAMPLE_KEY`; protected notification jobs require encryption
+even with `JOB_PAYLOAD_REQUIRE_ALL=false`.
+
+`Open` initializes queue tables and registers encrypted notification jobs without
+starting consumers. `RunNotifications(ctx)` runs one worker per distinct registered
+queue and joins workers on cancellation. Each server command owns this runner;
+unexpected termination cancels serving, and shutdown joins it before closing the
+notification host and SQL pool. A failed join retains borrowed resources. Queued
+recovery mail survives process restarts. The publisher-only `cmd/worker` remains
+independent of authentication, mail, and the notification queue.
+
+Tests inject recording mail channels through typed options. Subprocess and browser
+tests use local TLS SMTP with trusted test CAs and separate test job keys. Producers
+and workers must deploy snapshot version 2 together; old development jobs are not
+migrated or replayed automatically.

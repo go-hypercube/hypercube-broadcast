@@ -6,6 +6,10 @@ import (
 	"errors"
 	"net/url"
 	"path/filepath"
+	"sync"
+
+	"github.com/go-hypercube/go-hypercube/app"
+	notification "github.com/go-hypercube/hypercube-notification"
 
 	"github.com/go-hypercube/go-hypercube/database"
 	"github.com/go-hypercube/go-hypercube/ratelimiter"
@@ -19,12 +23,32 @@ import (
 // Application owns DB. Auth, Sessions and Cache borrow it until every gateway,
 // HTTP handler and publisher is joined; Close must be called last by the caller.
 type Application struct {
-	DB       *sql.DB
-	Auth     *auth.Service
+	// DB owns the shared SQL pool; all other services borrow it.
+	DB *sql.DB
+	// Auth supplies configured email authentication.
+	Auth *auth.Service
+	// Sessions stores authoritative shared sessions.
 	Sessions *session.Provider
-	Cache    *sqlcache.Cache
-	options  Options
-	store    *auth.SQLStore
+	// Cache supplies shared SQL cache state.
+	Cache *sqlcache.Cache
+	// options contains detached application configuration.
+	options Options
+	// store supplies authoritative authentication transactions.
+	store *auth.SQLStore
+	// notificationHost owns dispatch, job registration, and notification observations.
+	notificationHost *app.App
+	// notifications prepares auth delivery snapshots.
+	notifications *notification.Service
+	// notificationQueues contains distinct registered job queues.
+	notificationQueues []string
+	// notificationMu protects runner ownership and shutdown admission.
+	notificationMu sync.Mutex
+	// notificationCancel stops the active runner, if any.
+	notificationCancel context.CancelFunc
+	// notificationDone closes only after all notification workers join.
+	notificationDone chan struct{}
+	// closing prevents new runners during and after shutdown.
+	closing bool
 }
 
 // Open opens shared SQLite/WAL state and bounded schema initialization. It starts
@@ -49,14 +73,14 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	if err != nil {
 		return nil, err
 	}
-	defer func() {
-		if err != nil {
-			_ = db.Close()
-		}
-	}()
 	db.SetMaxOpenConns(4)
 	db.SetMaxIdleConns(4)
 	a := &Application{DB: db, options: o}
+	defer func() {
+		if err != nil {
+			err = errors.Join(err, a.Close())
+		}
+	}()
 	if err = db.PingContext(ctx); err != nil {
 		return nil, err
 	}
@@ -88,14 +112,15 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	if err = a.Cache.Migrate(ctx); err != nil {
 		return nil, err
 	}
+	if err = a.openNotifications(ctx); err != nil {
+		return nil, err
+	}
 	ao := auth.DefaultOptions()
 	ao.Keys = map[string][]byte{"example": o.Key}
 	ao.ActiveKey = "example"
 	ao.Sessions = a.Sessions
 	ao.Registration = false
-	// This example exposes only pre-seeded login. Delivery is deliberately absent;
-	// registration/password-reset endpoints are not mounted by this application.
-	ao.Sender = auth.SenderFunc(func(context.Context, auth.Message) error { return auth.ErrForbidden })
+	ao.Notifications = a.notifications
 	ao.NewRateLimiter = func(namespace string, policy ratelimiter.Policy) (ratelimiter.Limiter, error) {
 		limiter, e := sqllimit.New(db, sqllimit.SQLite, policy, o.Namespace+":"+namespace)
 		if e != nil {
@@ -116,6 +141,7 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	return a, nil
 }
 
+// schema initializes application records within the bounded startup context.
 func (a *Application) schema(ctx context.Context) error {
 	tx, err := a.DB.BeginTx(ctx, nil)
 	if err != nil {
@@ -156,10 +182,33 @@ func (a *Application) schema(ctx context.Context) error {
 
 // Options returns a detached snapshot suitable for another local process.
 func (a *Application) Options() Options {
-	o := a.options
-	o.Key = append([]byte(nil), o.Key...)
-	return o
+	return cloneOptions(a.options)
 }
 
-// Close releases caller-owned SQL state after all borrowers have joined.
-func (a *Application) Close() error { return a.DB.Close() }
+// Close cancels and joins notification workers, shuts down their host, then
+// closes SQL state. Other borrowers must already be joined by the caller.
+// A join or host shutdown failure leaves resources open for active borrowers.
+func (a *Application) Close() error {
+	a.notificationMu.Lock()
+	a.closing = true
+	cancel, done := a.notificationCancel, a.notificationDone
+	a.notificationMu.Unlock()
+	ctx, stop := closeContext()
+	defer stop()
+	if cancel != nil {
+		cancel()
+	}
+	if done != nil {
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	if a.notificationHost != nil {
+		if err := a.notificationHost.Shutdown(ctx); err != nil {
+			return err
+		}
+	}
+	return a.DB.Close()
+}
