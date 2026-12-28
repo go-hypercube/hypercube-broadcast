@@ -11,16 +11,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/go-hypercube/go-hypercube/config"
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 )
 
-type settings map[string]string
-
-func (s settings) Lookup(k string) (string, bool)  { v, ok := s[k]; return v, ok }
-func (s settings) ReadString(k string) string      { return s[k] }
-func (settings) ReadInt(string) (int64, error)     { return 0, config.ErrMissingKey }
-func (settings) ReadFloat(string) (float64, error) { return 0, config.ErrMissingKey }
 func policies() Options {
 	return Options{Authenticate: func(context.Context, *http.Request) (Identity, error) { return Identity{Subject: "user"}, nil }, Authorize: func(context.Context, Identity, string) error { return nil }}
 }
@@ -43,11 +36,11 @@ func TestWebSocketOptions(t *testing.T) {
 			t.Fatalf("accepted invalid %+v: %v", o, err)
 		}
 	}
-	for _, s := range optionSettings() {
+	for _, s := range numericOptionFields() {
 		o := policies()
-		reflect.ValueOf(&o).Elem().FieldByName(s.field).SetInt(-1)
+		reflect.ValueOf(&o).Elem().FieldByName(s).SetInt(-1)
 		if _, err := normalize(o); err == nil {
-			t.Fatal(s.field)
+			t.Fatal(s)
 		}
 	}
 	if n, err := controlLimit(32); err != nil || n != 8192 {
@@ -55,30 +48,6 @@ func TestWebSocketOptions(t *testing.T) {
 	}
 	if n, err := controlLimit(64); err != nil || n != 13248 {
 		t.Fatal(n, err)
-	}
-}
-
-func TestWebSocketConfig(t *testing.T) {
-	d := DefaultOptions()
-	got, err := OptionsFromConfig(settings{})
-	if err != nil || !reflect.DeepEqual(got, d) {
-		t.Fatal(got, err)
-	}
-	for _, s := range optionSettings() {
-		for _, bad := range []string{"", "0", "-1", "secret", "99999999999999999999999"} {
-			if _, err := OptionsFromConfig(settings{"BROADCAST_WS_" + s.key: bad}); !errors.Is(err, broadcast.ErrInvalidOptions) || !errors.Is(err, config.ErrInvalidValue) {
-				t.Fatalf("%s=%s: %v", s.key, bad, err)
-			}
-		}
-	}
-	got, err = OptionsFromConfig(settings{"BROADCAST_WS_MESSAGE_TIMEOUT": "17s", "BROADCAST_WS_MAX_MESSAGE_BYTES": "1234", "BROADCAST_WS_INBOUND_MESSAGES_PER_SECOND": "9", "BROADCAST_WS_REAUTHORIZATION": "periodic"})
-	if err != nil || got.MessageTimeout != 17*time.Second || got.MaxMessageBytes != 1234 || got.InboundMessagesPerSecond != 9 || got.Reauthorization != ReauthorizePeriodic {
-		t.Fatal(got, err)
-	}
-	for _, c := range []config.Config{nil, settings(nil), settings{"BROADCAST_WS_REAUTHORIZATION": ""}, settings{"BROADCAST_WS_REAUTHORIZATION": "bad"}} {
-		if _, err := OptionsFromConfig(c); err == nil {
-			t.Fatal("accepted invalid config")
-		}
 	}
 }
 

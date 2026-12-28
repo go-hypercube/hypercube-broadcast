@@ -35,7 +35,7 @@ func (a *Application) openNotifications(ctx context.Context) error {
 		return err
 	}
 	a.notificationHost, err = app.New(&app.Options{
-		Config: emptyConfig{}, Database: a.DB, DatabaseDialect: database.SQLite,
+		Database: a.DB, DatabaseDialect: database.SQLite,
 		Cache: a.Cache, Queue: q, Sessions: a.Sessions, Logger: slog.Default(),
 		JobPayloadEncryption: a.options.JobPayloadEncryption,
 	})
@@ -116,11 +116,11 @@ func (a *Application) RunNotifications(ctx context.Context) error {
 // notificationConfig loads the email channel, explicit queue settings, and an
 // independent job keyring for server commands. It performs no network I/O.
 func notificationConfig(cfg config.Config) (notification.Options, *payload.Protector, error) {
-	options, err := notification.OptionsFromConfig(cfg, notification.DefaultOptions())
+	options, err := notificationOptions(cfg, notification.DefaultOptions())
 	if err != nil {
 		return options, nil, err
 	}
-	shared, err := mail.OptionsFromConfig(cfg)
+	shared, err := mailOptions(cfg)
 	if err != nil {
 		return options, nil, err
 	}
@@ -133,6 +133,6 @@ func notificationConfig(cfg config.Config) (notification.Options, *payload.Prote
 		return options, nil, err
 	}
 	options.Channels = append(options.Channels, channel)
-	protector, err := payload.FromConfig(cfg)
+	protector, err := payloadOptions(cfg)
 	return options, protector, err
 }

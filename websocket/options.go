@@ -59,13 +59,13 @@ func nilValue(v any) bool {
 func normalizeSettings(o Options) (Options, error) {
 	d := DefaultOptions()
 	v, defaults := reflect.ValueOf(&o).Elem(), reflect.ValueOf(d)
-	for _, s := range optionSettings() {
-		f := v.FieldByName(s.field)
+	for _, s := range numericOptionFields() {
+		f := v.FieldByName(s)
 		if f.Int() < 0 {
 			return o, broadcast.ErrInvalidOptions
 		}
 		if f.Int() == 0 {
-			f.Set(defaults.FieldByName(s.field))
+			f.Set(defaults.FieldByName(s))
 		}
 	}
 	if o.Reauthorization == "" {

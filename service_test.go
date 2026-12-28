@@ -150,3 +150,10 @@ func TestServiceObservedSuccessWinsCancellation(t *testing.T) {
 type nilPublisher struct{}
 
 func (*nilPublisher) Publish(context.Context, Event) error { panic("typed nil called") }
+
+// TestTypedNilPublisher rejects an absent required collaborator through typed options.
+func TestTypedNilPublisher(t *testing.T) {
+	if _, err := NewService(Options{Publisher: (*nilPublisher)(nil)}); err == nil {
+		t.Fatal("accepted typed nil publisher")
+	}
+}

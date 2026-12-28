@@ -78,23 +78,19 @@ win cancellation races; cancellation before submission is not uncertain.
 
 ## Defaults and explicit configuration
 
-| Setting | Default | Config key |
-|---|---|---|
-| Service timeout |10s|BROADCAST_TIMEOUT|
-| Full event bytes |65536|BROADCAST_MAX_EVENT_BYTES|
-| Namespace |required|BROADCAST_NAMESPACE|
-| Fanout operation timeout |10s|BROADCAST_FANOUT_TIMEOUT|
-| Session event capacity |256|BROADCAST_FANOUT_BUFFER_EVENTS|
-| Aggregate session bytes |4194304|BROADCAST_FANOUT_BUFFER_BYTES|
+| Typed option | Default |
+|---|---|
+| Options.Timeout |10s|
+| FanoutOptions.MaxEventBytes |65536|
+| FanoutOptions.Namespace |required|
+| FanoutOptions.Timeout |10s|
+| FanoutOptions.BufferEvents |256|
+| FanoutOptions.BufferBytes |4194304|
 
-Typed numeric zero selects defaults; negatives fail. Missing configuration uses
-defaults, while present empty/zero/malformed/overflowing values fail. BufferBytes
-must hold at least one maximum-sized event. OptionsFromConfig and
-FanoutOptionsFromConfig read only an explicit core config.Config value; they do
-not read environment variables or infer TLS, identity callbacks or a backend.
-Core configuration types are a package dependency, not an application lifecycle
-requirement. Driver READMEs list explicit endpoint/credential keys and native SDK
-fields normalized for bounded ownership and no replay.
+Typed numeric zero selects defaults; negatives fail. BufferBytes must hold at
+least one maximum-sized event. Publishers and fanout clients are supplied
+explicitly; their owners control shutdown. No configuration store is read.
+Driver READMEs describe typed endpoints, credentials, and native SDK fields.
 
 ## Shared runtime and verification
 

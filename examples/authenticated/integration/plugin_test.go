@@ -24,7 +24,7 @@ import (
 func framework(t *testing.T) *app.App {
 	t.Helper()
 	a := authApp(t)
-	host, err := app.New(&app.Options{Config: settings{}, Database: a.DB, DatabaseDialect: "sqlite", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+	host, err := app.New(&app.Options{Database: a.DB, DatabaseDialect: "sqlite", Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 	if err != nil {
 		t.Fatal(err)
 	}

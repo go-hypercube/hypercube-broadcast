@@ -25,13 +25,6 @@ import (
 	memoryqueue "github.com/go-hypercube/hypercube-queue-memory"
 )
 
-type emptyConfig struct{}
-
-func (emptyConfig) Lookup(string) (string, bool)      { return "", false }
-func (emptyConfig) ReadString(string) string          { return "" }
-func (emptyConfig) ReadInt(string) (int64, error)     { return 0, config.ErrMissingKey }
-func (emptyConfig) ReadFloat(string) (float64, error) { return 0, config.ErrMissingKey }
-
 type commandOptions struct {
 	transport                    string
 	applicationNamespace         string
@@ -180,7 +173,7 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 		}
 	}
 	if pluginMode {
-		host, e := app.New(&app.Options{Config: emptyConfig{}, Database: application.DB, DatabaseDialect: "sqlite", Cache: application.Cache, Queue: memoryqueue.New(), Sessions: application.Sessions, Logger: slog.Default()})
+		host, e := app.New(&app.Options{Database: application.DB, DatabaseDialect: "sqlite", Cache: application.Cache, Queue: memoryqueue.New(), Sessions: application.Sessions, Logger: slog.Default()})
 		if e != nil {
 			return errors.Join(e, cleanup())
 		}
