@@ -11,7 +11,7 @@ require (
 	github.com/go-hypercube/hypercube-broadcast-nats v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-redis v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-valkey v0.0.0
-	github.com/go-hypercube/hypercube-cache-memory v0.0.0-20260806114332-e975c82582c0
+	github.com/go-hypercube/hypercube-cache-memory v0.1.1-0.20261228102121-4894a570f2d4
 	github.com/go-hypercube/hypercube-cache-sql v0.0.0
 	github.com/go-hypercube/hypercube-mail v0.0.0
 	github.com/go-hypercube/hypercube-notification v0.0.0
