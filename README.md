@@ -124,3 +124,6 @@ requirements. Consumers use normal published module versions after coordinated
 release, without copying those replacements. See [release prerequisites](docs/release.md).
 
 Shared application cache and queue are optional. Injected resources remain caller-owned. Synchronous operations need no shared application cache or queue.
+
+Local CI compatibility: run `make ci-check` before pushing changes. See
+[local CI checks](docs/local-ci.md) for prerequisites, full tests, and logs.
