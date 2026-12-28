@@ -79,7 +79,7 @@ func TestSSEExistingHypercubeWriters(t *testing.T) {
 				t.Fatal(err)
 			}
 			defer func() { _ = db.Close() }()
-			cache, err := sqlcache.New(db, sqlcache.SQLite)
+			cache, err := sqlcache.New(db, database.SQLite)
 			if err != nil {
 				t.Fatal(err)
 			}

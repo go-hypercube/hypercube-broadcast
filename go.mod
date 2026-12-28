@@ -4,7 +4,7 @@ go 1.27.3
 
 require (
 	github.com/coder/websocket v1.8.16
-	github.com/go-hypercube/go-hypercube v0.0.0-20261227214621-3e2e7aed7b45
+	github.com/go-hypercube/go-hypercube v0.0.0-20261228173220-8a71b5dd09fa
 )
 
 require (

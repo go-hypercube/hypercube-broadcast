@@ -27,7 +27,7 @@ var ErrApplicationClosing = errors.New("example: application is closing")
 
 // openNotifications installs encrypted persistent jobs without starting consumers.
 func (a *Application) openNotifications(ctx context.Context) error {
-	q, err := sqlqueue.New(a.DB, sqlqueue.SQLite, sqlqueue.WithStorageNamespace(a.options.Namespace+":notifications"))
+	q, err := sqlqueue.New(a.DB, database.SQLite, sqlqueue.WithStorageNamespace(a.options.Namespace+":notifications"))
 	if err != nil {
 		return err
 	}

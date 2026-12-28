@@ -105,7 +105,7 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	if err != nil {
 		return nil, err
 	}
-	a.Cache, err = sqlcache.New(db, sqlcache.SQLite, sqlcache.WithStorageNamespace(o.Namespace+":cache"))
+	a.Cache, err = sqlcache.New(db, database.SQLite, sqlcache.WithStorageNamespace(o.Namespace+":cache"))
 	if err != nil {
 		return nil, err
 	}
@@ -122,7 +122,7 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 	ao.Registration = false
 	ao.Notifications = a.notifications
 	ao.NewRateLimiter = func(namespace string, policy ratelimiter.Policy) (ratelimiter.Limiter, error) {
-		limiter, e := sqllimit.New(db, sqllimit.SQLite, policy, o.Namespace+":"+namespace)
+		limiter, e := sqllimit.New(db, database.SQLite, policy, o.Namespace+":"+namespace)
 		if e != nil {
 			return nil, e
 		}
