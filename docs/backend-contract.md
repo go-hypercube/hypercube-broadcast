@@ -10,8 +10,8 @@ acknowledges application execution or subscriber receipt.
 
 New snapshots typed options without I/O. Namespace is required and becomes part
 of the versioned exact physical topic. It isolates deployments; application
-authorization remains separate. Configuration helpers read explicit Config
-values and never select a backend, infer TLS trust, or read the environment.
+authorization remains separate. Application code explicitly supplies typed options. Drivers never select a backend,
+infer TLS trust, or read named configuration or environment settings.
 
 Publish checks cancellation before submission and bounds the complete operation,
 including the serialized publishing gate. Each call attempts one publication.

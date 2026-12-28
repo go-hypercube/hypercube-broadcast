@@ -115,10 +115,7 @@ failure gap; this release supplies no outbox or atomic state/fanout transaction.
 
 ## Limits and cancellation
 
-Typed zero selects defaults; negative values fail. Config uses only the supplied
-config.Config, with `BROADCAST_WS_` plus uppercase snake-case field names. Missing
-keys select defaults; explicit empty/zero/malformed values fail. Durations parse
-with time.ParseDuration. Callbacks, handler, TLS trust and Origin policy are typed.
+Typed zero selects defaults; negative values fail. Supply typed Options and callbacks explicitly; no named settings are read.
 
 | Settings | Defaults |
 |---|---|

@@ -16,7 +16,6 @@ import (
 	"time"
 
 	"github.com/go-hypercube/go-hypercube/app"
-	"github.com/go-hypercube/go-hypercube/config"
 	"github.com/go-hypercube/go-hypercube/database"
 	"github.com/go-hypercube/go-hypercube/web"
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
@@ -26,13 +25,6 @@ import (
 	memoryqueue "github.com/go-hypercube/hypercube-queue-memory"
 	_ "github.com/mattn/go-sqlite3"
 )
-
-type settings map[string]string
-
-func (s settings) Lookup(k string) (string, bool)  { v, ok := s[k]; return v, ok }
-func (s settings) ReadString(k string) string      { return s[k] }
-func (settings) ReadInt(string) (int64, error)     { return 0, config.ErrMissingKey }
-func (settings) ReadFloat(string) (float64, error) { return 0, config.ErrMissingKey }
 
 // probeWriter models deadline-capable native output. The framework supplies its
 // own response/session/native callback wrappers around this actual writer.
@@ -94,7 +86,7 @@ func TestSSEExistingHypercubeWriters(t *testing.T) {
 			if err = cache.Migrate(t.Context()); err != nil {
 				t.Fatal(err)
 			}
-			application, err := app.New(&app.Options{Config: settings{}, Database: db, DatabaseDialect: database.SQLite, Cache: cache, Queue: memoryqueue.New(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
+			application, err := app.New(&app.Options{Database: db, DatabaseDialect: database.SQLite, Cache: cache, Queue: memoryqueue.New(), Logger: slog.New(slog.NewTextHandler(io.Discard, nil))})
 			if err != nil {
 				t.Fatal(err)
 			}

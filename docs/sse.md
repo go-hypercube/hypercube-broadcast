@@ -28,7 +28,7 @@ There is no durable history, replay, automatic publication retry, or delivery ac
 
 ## Defaults and deployment
 
-`OptionsFromConfig` reads data-only `BROADCAST_SSE_` settings; inject callbacks before New. Defaults: every_event authorization,30s recheck,5s callback batch timeout,15s heartbeat,5s write timeout,30m connection lifetime,10s shutdown,250ms..30s reconnect delay,3s retry;65536 event bytes,64 queued events,1048576 queued bytes,256 connections,8 per subject,32 channels per connection,1024 active channels,8192 URL bytes. Key suffixes are uppercase snake case matching option names (for example `MAX_EVENT_BYTES`, `RECHECK_INTERVAL`, `REAUTHORIZATION`). Explicit zero/negative values fail positive settings; unknown modes and inverted reconnect bounds fail.
+Supply typed `Options` and inject callbacks before New. Defaults: every_event authorization,30s recheck,5s callback batch timeout,15s heartbeat,5s write timeout,30m connection lifetime,10s shutdown,250ms..30s reconnect delay,3s retry;65536 event bytes,64 queued events,1048576 queued bytes,256 connections,8 per subject,32 channels per connection,1024 active channels,8192 URL bytes. Explicit zero/negative values fail positive settings; unknown modes and inverted reconnect bounds fail.
 
 Align Service, fanout and SSE maximum event sizes explicitly. An event exceeding a lower gateway limit resets the affected session. Each connection has independent bounded queues; a slow peer cannot hold fast peers. Policy checks run before each event in every_event mode and at idle/continuous-event recheck deadlines. Fresh checks cannot make database policy changes atomic with socket writes.
 
