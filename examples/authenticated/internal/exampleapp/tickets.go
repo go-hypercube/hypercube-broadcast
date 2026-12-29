@@ -141,7 +141,7 @@ func (t *Tickets) Issue(parent context.Context, r *http.Request, channels []stri
 	if count >= t.capacity {
 		return "", ErrTicketCapacity
 	}
-	if _, err = tx.ExecContext(ctx, "INSERT INTO broadcast_example_tickets(digest,namespace,sealed,expires,subject,audience,origin,channels) VALUES(?,?,?,?,?,?,?,?)", lookup[:], namespace, sealed, now.Add(30*time.Second).UnixMilli(), binding.Subject, binding.Audience, binding.Origin, binding.Channels); err != nil {
+	if _, err = tx.ExecContext(ctx, "INSERT INTO broadcast_example_tickets(digest,namespace,sealed,expires,user_id,audience,origin,channels) VALUES(?,?,?,?,(SELECT id FROM auth_users WHERE public_id=?),?,?,?)", lookup[:], namespace, sealed, now.Add(30*time.Second).UnixMilli(), binding.Subject, binding.Audience, binding.Origin, binding.Channels); err != nil {
 		return "", ErrTicket
 	}
 	if err = tx.Commit(); err != nil {
@@ -175,7 +175,7 @@ func (t *Tickets) consume(parent context.Context, ticket, origin, path string, c
 	var binding ticketBinding
 	var expires int64
 	var sealed []byte
-	if err = tx.QueryRowContext(ctx, "SELECT sealed,expires,subject,audience,origin,channels FROM broadcast_example_tickets WHERE digest=? AND namespace=?", lookup[:], namespace).Scan(&sealed, &expires, &binding.Subject, &binding.Audience, &binding.Origin, &binding.Channels); err != nil {
+	if err = tx.QueryRowContext(ctx, "SELECT sealed,expires,(SELECT public_id FROM auth_users WHERE id=broadcast_example_tickets.user_id),audience,origin,channels FROM broadcast_example_tickets WHERE digest=? AND namespace=?", lookup[:], namespace).Scan(&sealed, &expires, &binding.Subject, &binding.Audience, &binding.Origin, &binding.Channels); err != nil {
 		return invalid, ErrTicket
 	}
 	if _, err = tx.ExecContext(ctx, "DELETE FROM broadcast_example_tickets WHERE digest=? AND namespace=?", lookup[:], namespace); err != nil {

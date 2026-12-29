@@ -13,7 +13,7 @@ import (
 // An unchanged principal can lose permission immediately on its next check.
 func (a *Application) Authorize(ctx context.Context, id sse.Identity, channel string) error {
 	var allowed int
-	err := a.DB.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_members WHERE user_id=? AND channel=?", id.Subject, channel).Scan(&allowed)
+	err := a.DB.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_members WHERE user_id=(SELECT id FROM auth_users WHERE public_id=?) AND channel=?", id.Subject, channel).Scan(&allowed)
 	if errors.Is(err, sql.ErrNoRows) {
 		return sse.ErrForbidden
 	}
@@ -27,9 +27,9 @@ func (a *Application) SetPermission(parent context.Context, subject, channel str
 	}
 	ctx, cancel := context.WithTimeout(parent, a.options.Timeout)
 	defer cancel()
-	query := "DELETE FROM broadcast_example_members WHERE user_id=? AND channel=?"
+	query := "DELETE FROM broadcast_example_members WHERE user_id=(SELECT id FROM auth_users WHERE public_id=?) AND channel=?"
 	if allow {
-		query = "INSERT OR IGNORE INTO broadcast_example_members(user_id,channel) VALUES(?,?)"
+		query = "INSERT OR IGNORE INTO broadcast_example_members(user_id,channel) VALUES((SELECT id FROM auth_users WHERE public_id=?),?)"
 	}
 	_, err := a.DB.ExecContext(ctx, query, subject, channel)
 	return err

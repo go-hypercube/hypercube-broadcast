@@ -148,7 +148,7 @@ func (a *Application) schema(ctx context.Context) error {
 		return err
 	}
 	defer func() { _ = tx.Rollback() }()
-	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS broadcast_example_schema (version INTEGER PRIMARY KEY)"); err != nil {
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS broadcast_example_schema (id INTEGER PRIMARY KEY AUTOINCREMENT, version INTEGER NOT NULL UNIQUE)"); err != nil {
 		return err
 	}
 	var version int
@@ -165,7 +165,7 @@ func (a *Application) schema(ctx context.Context) error {
 				}
 			}
 		}
-		if _, e = tx.ExecContext(ctx, "CREATE TABLE broadcast_example_members (user_id TEXT NOT NULL, channel TEXT NOT NULL, PRIMARY KEY(user_id,channel), FOREIGN KEY(user_id) REFERENCES auth_users(id))"); e != nil {
+		if _, e = tx.ExecContext(ctx, "CREATE TABLE broadcast_example_members (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id BIGINT NOT NULL, channel TEXT NOT NULL, UNIQUE(user_id,channel), FOREIGN KEY(user_id) REFERENCES auth_users(id))"); e != nil {
 			return e
 		}
 		if _, e = tx.ExecContext(ctx, "INSERT INTO broadcast_example_schema(version) VALUES(1)"); e != nil {
@@ -174,7 +174,7 @@ func (a *Application) schema(ctx context.Context) error {
 	} else if err != nil {
 		return err
 	}
-	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS broadcast_example_state (channel TEXT PRIMARY KEY, revision BIGINT NOT NULL)"); err != nil {
+	if _, err = tx.ExecContext(ctx, "CREATE TABLE IF NOT EXISTS broadcast_example_state (id INTEGER PRIMARY KEY AUTOINCREMENT, channel TEXT NOT NULL UNIQUE, revision BIGINT NOT NULL)"); err != nil {
 		return err
 	}
 	return tx.Commit()
