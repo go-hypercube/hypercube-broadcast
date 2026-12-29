@@ -44,9 +44,9 @@ func (a *Application) SetActionPermission(parent context.Context, subject, chann
 	}
 	ctx, cancel := context.WithTimeout(parent, a.options.Timeout)
 	defer cancel()
-	query := "DELETE FROM broadcast_example_actions WHERE user_id=? AND channel=? AND action='chat.send'"
+	query := "DELETE FROM broadcast_example_actions WHERE user_id=(SELECT id FROM auth_users WHERE public_id=?) AND channel=? AND action='chat.send'"
 	if allow {
-		query = "INSERT OR IGNORE INTO broadcast_example_actions(user_id,channel,action) VALUES(?,?,'chat.send')"
+		query = "INSERT OR IGNORE INTO broadcast_example_actions(user_id,channel,action) VALUES((SELECT id FROM auth_users WHERE public_id=?),?,'chat.send')"
 	}
 	_, err := a.DB.ExecContext(ctx, query, subject, channel)
 	return err
@@ -66,7 +66,7 @@ func (a *Application) AuthorizeMessage(ctx context.Context, id ws.Identity, r ws
 		return ws.ErrForbidden
 	}
 	var found int
-	err = a.DB.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_actions WHERE user_id=? AND channel=? AND action='chat.send'", id.Subject, channel).Scan(&found)
+	err = a.DB.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_actions WHERE user_id=(SELECT id FROM auth_users WHERE public_id=?) AND channel=? AND action='chat.send'", id.Subject, channel).Scan(&found)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ws.ErrForbidden
 	}
@@ -99,7 +99,7 @@ func (a *Application) MessageHandler(publisher broadcast.Publisher) ws.MessageHa
 		// Permission and state invariants can change after the callback. Recheck in
 		// the same application transaction that performs the state mutation.
 		var found int
-		err = tx.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_actions WHERE user_id=? AND channel=? AND action='chat.send'", id.Subject, channel).Scan(&found)
+		err = tx.QueryRowContext(ctx, "SELECT 1 FROM broadcast_example_actions WHERE user_id=(SELECT id FROM auth_users WHERE public_id=?) AND channel=? AND action='chat.send'", id.Subject, channel).Scan(&found)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, &ws.ClientError{Code: "forbidden", Message: "Action is forbidden"}
 		}
@@ -107,7 +107,7 @@ func (a *Application) MessageHandler(publisher broadcast.Publisher) ws.MessageHa
 			return nil, err
 		}
 		messageID := rand.Text()
-		if _, err = tx.ExecContext(ctx, "INSERT INTO broadcast_example_messages(id,channel,sender,text,created_at) VALUES(?,?,?,?,?)", messageID, channel, id.Subject, input.Text, time.Now().UnixMilli()); err != nil {
+		if _, err = tx.ExecContext(ctx, "INSERT INTO broadcast_example_messages(public_id,channel,sender,text,created_at) VALUES(?,?,(SELECT id FROM auth_users WHERE public_id=?),?,?)", messageID, channel, id.Subject, input.Text, time.Now().UnixMilli()); err != nil {
 			return nil, err
 		}
 		if _, err = tx.ExecContext(ctx, "INSERT INTO broadcast_example_state(channel,revision) VALUES(?,1) ON CONFLICT(channel) DO UPDATE SET revision=revision+1", channel); err != nil {

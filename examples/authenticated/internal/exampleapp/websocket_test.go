@@ -86,7 +86,7 @@ func TestChatHandlerPublishesDerivedChannel(t *testing.T) {
 		t.Fatal(published)
 	}
 	var sender string
-	if err = a.DB.QueryRowContext(t.Context(), "SELECT sender FROM broadcast_example_messages").Scan(&sender); err != nil || sender != AliceID {
+	if err = a.DB.QueryRowContext(t.Context(), "SELECT (SELECT public_id FROM auth_users WHERE id=broadcast_example_messages.sender) FROM broadcast_example_messages").Scan(&sender); err != nil || sender != AliceID {
 		t.Fatal(sender, err)
 	}
 }
