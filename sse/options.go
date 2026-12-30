@@ -6,6 +6,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/observe"
+
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/internal/gateway"
 )
@@ -13,6 +15,8 @@ import (
 // Options bounds each stream and gateway. Zero data settings select defaults;
 // callbacks are mandatory in New and are never supplied by configuration.
 type Options struct {
+	// Instrumentation receives value-only gateway processing and delivery telemetry.
+	Instrumentation                                      observe.Instrumentation
 	Authenticate                                         AuthenticateFunc
 	Authorize                                            AuthorizeFunc
 	CheckOrigin                                          func(context.Context, *http.Request) error
@@ -61,5 +65,5 @@ func normalize(o Options) (Options, error) {
 }
 
 func (o Options) common() gateway.Options {
-	return gateway.Options{Authenticate: o.Authenticate, Authorize: o.Authorize, CheckOrigin: o.CheckOrigin, OnHealth: o.OnHealth, Reauthorization: o.Reauthorization, RecheckInterval: o.RecheckInterval, CallbackTimeout: o.CallbackTimeout, MaxConnectionLifetime: o.MaxConnectionLifetime, ShutdownTimeout: o.ShutdownTimeout, ReconnectMinDelay: o.ReconnectMinDelay, ReconnectMaxDelay: o.ReconnectMaxDelay, OperationTimeout: o.CallbackTimeout, MaxEventBytes: o.MaxEventBytes, ClientBufferEvents: o.ClientBufferEvents, ClientBufferBytes: o.ClientBufferBytes, MaxConnections: o.MaxConnections, MaxConnectionsPerIdentity: o.MaxConnectionsPerIdentity, MaxChannelsPerConnection: o.MaxChannelsPerConnection, MaxActiveChannels: o.MaxActiveChannels, MaxURLBytes: o.MaxURLBytes}
+	return gateway.Options{Instrumentation: o.Instrumentation, Authenticate: o.Authenticate, Authorize: o.Authorize, CheckOrigin: o.CheckOrigin, OnHealth: o.OnHealth, Reauthorization: o.Reauthorization, RecheckInterval: o.RecheckInterval, CallbackTimeout: o.CallbackTimeout, MaxConnectionLifetime: o.MaxConnectionLifetime, ShutdownTimeout: o.ShutdownTimeout, ReconnectMinDelay: o.ReconnectMinDelay, ReconnectMaxDelay: o.ReconnectMaxDelay, OperationTimeout: o.CallbackTimeout, MaxEventBytes: o.MaxEventBytes, ClientBufferEvents: o.ClientBufferEvents, ClientBufferBytes: o.ClientBufferBytes, MaxConnections: o.MaxConnections, MaxConnectionsPerIdentity: o.MaxConnectionsPerIdentity, MaxChannelsPerConnection: o.MaxChannelsPerConnection, MaxActiveChannels: o.MaxActiveChannels, MaxURLBytes: o.MaxURLBytes}
 }

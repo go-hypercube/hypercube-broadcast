@@ -3,8 +3,11 @@ package broadcast
 import (
 	"context"
 	"crypto/rand"
+	"encoding/json"
 	"errors"
 	"time"
+
+	"github.com/go-hypercube/go-hypercube/observe"
 )
 
 // errPublisher is a fixed printable category for arbitrary collaborator errors.
@@ -14,6 +17,8 @@ var errPublisher = errors.New("broadcast: publisher failed")
 // It is safe for concurrent use when the publisher is safe. It spawns no worker;
 // an injected publisher that ignores context retains the call until it returns.
 type Service struct {
+	// instrumentation is borrowed for publication and propagation.
+	instrumentation observe.Instrumentation
 	// publisher is borrowed for the service lifetime and never closed here.
 	publisher Publisher
 	// timeout is the per-call maximum duration.
@@ -34,28 +39,50 @@ func NewService(o Options) (*Service, error) {
 	if o.MaxEventBytes == 0 {
 		o.MaxEventBytes = d.MaxEventBytes
 	}
-	return &Service{publisher: o.Publisher, timeout: o.Timeout, maxEventBytes: o.MaxEventBytes}, nil
+	return &Service{instrumentation: o.Instrumentation, publisher: o.Publisher, timeout: o.Timeout, maxEventBytes: o.MaxEventBytes}, nil
 }
 
 // Publish checks initial cancellation, copies Data, completes missing ID/time,
 // validates the full encoded size, then submits exactly once. Observed success
 // takes precedence over a racing cancellation. Callers may reuse Data on return.
-func (s *Service) Publish(ctx context.Context, e Event) error {
+func (s *Service) Publish(ctx context.Context, e Event) (err error) {
+	ctx, scope, finish := startOperationScope(ctx, s.instrumentation, "publish", observe.KindProducer)
+	defer finish(&err)
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	ctx, cancel := context.WithTimeout(ctx, s.timeout)
 	defer cancel()
 	e = e.Clone()
+	carrier := make(map[string]string)
+	observe.Inject(ctx, s.instrumentation, carrier)
+	if len(carrier) > 0 {
+		e.Carrier = validCarrier(carrier)
+	}
 	if e.ID == "" {
 		e.ID = rand.Text()
 	}
 	if e.Time.IsZero() {
 		e.Time = time.Now().UTC()
 	}
-	if _, err := EncodeEvent(e, s.maxEventBytes); err != nil {
+	raw, err := EncodeEvent(e, s.maxEventBytes)
+	if err != nil {
 		return err
 	}
+	if len(e.Carrier) > 0 {
+		var metadata struct {
+			// Carrier is the optional metadata retained by canonical encoding.
+			Carrier map[string]string `json:"carrier"`
+		}
+		if err = json.Unmarshal(raw, &metadata); err != nil {
+			return err
+		}
+		e.Carrier = metadata.Carrier
+		if len(e.Carrier) == 0 {
+			scope.Event(observe.Stage{Name: "carrier.omitted", Outcome: observe.OutcomeSkipped, ErrorClass: "size"})
+		}
+	}
+
 	if err := ctx.Err(); err != nil {
 		return err
 	}

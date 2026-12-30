@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"maps"
 	"time"
 	"unicode/utf8"
 )
@@ -11,6 +12,8 @@ import (
 // Event is a completed envelope addressing exactly one channel. Callers must not
 // mutate Data concurrently with publication; they may reuse it after return.
 type Event struct {
+	// Carrier contains optional bounded backend trace metadata; browser frames omit it.
+	Carrier map[string]string `json:"carrier,omitempty"`
 	// ID is an application correlation identifier, not a replay/deduplication key.
 	ID string `json:"id"`
 	// Channel is an exact logical destination, never a wildcard or permission.
@@ -35,7 +38,11 @@ func (e Event) Validate() error {
 }
 
 // Clone returns an envelope with independently owned Data, preserving nil.
-func (e Event) Clone() Event { e.Data = bytes.Clone(e.Data); return e }
+func (e Event) Clone() Event {
+	e.Data = bytes.Clone(e.Data)
+	e.Carrier = maps.Clone(e.Carrier)
+	return e
+}
 
 // validID checks the restricted ASCII correlation grammar.
 func validID(s string) bool {

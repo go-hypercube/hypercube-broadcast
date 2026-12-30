@@ -6,6 +6,8 @@ import (
 	"errors"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/observe"
+
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 )
 
@@ -42,18 +44,34 @@ var errCallbackPanic = errors.New("broadcast websocket: callback panic")
 // handler error may follow a commit; only explicit safe rejections say otherwise.
 func (c *connection) request(cmd command) bool {
 	batch, stopBatch := c.callbackContext(c.gateway.options.CallbackTimeout)
+	batch, authScope := observe.Start(batch, c.gateway.options.Instrumentation, observe.Operation{Component: "broadcast", Name: "websocket.authorize", Kind: observe.KindInternal})
+	defer authScope.End(observe.Result{Outcome: observe.OutcomeError, ErrorClass: "panic"})
 	identity, err := c.client.AuthenticateCommand(batch)
 	if err != nil {
+		authScope.End(observe.Result{Outcome: observe.OutcomeError, ErrorClass: observe.Classify(err)})
 		stopBatch()
 		c.terminal()
 		return false
 	}
 	request := Request{ID: cmd.ID, Action: cmd.Action, Data: cmd.Data}
 	if c.gateway.options.Handler == nil {
+		authScope.End(observe.Result{Outcome: observe.OutcomeSkipped})
 		stopBatch()
 		return c.write(c.ctx, encodeError(cmd.ID, ErrUnknownAction, c.gateway.options.MaxResultBytes)) == nil
 	}
 	err, panicked := guarded(func() error { return c.gateway.options.AuthorizeMessage(batch, identity, request) })
+	observedErr := err
+	if observedErr == nil {
+		observedErr = batch.Err()
+	}
+	outcome := observe.OutcomeSuccess
+	if observedErr != nil {
+		outcome = observe.OutcomeError
+		if telemetryForbidden(err) {
+			outcome = "rejected"
+		}
+	}
+	authScope.End(observe.Result{Outcome: outcome, ErrorClass: observe.Classify(observedErr)})
 	expired := batch.Err()
 	stopBatch()
 	if err != nil || expired != nil || panicked {
@@ -64,12 +82,22 @@ func (c *connection) request(cmd command) bool {
 		return false
 	}
 	handlerCtx, stopHandler := c.callbackContext(c.gateway.options.MessageTimeout)
+	handlerCtx, handlerScope := observe.Start(handlerCtx, c.gateway.options.Instrumentation, observe.Operation{Component: "broadcast", Name: "websocket.handle", Kind: observe.KindInternal})
 	var result json.RawMessage
 	err, panicked = guarded(func() error {
 		var handlerErr error
 		result, handlerErr = c.gateway.options.Handler.Handle(handlerCtx, identity, request)
 		return handlerErr
 	})
+	observedErr = err
+	if observedErr == nil {
+		observedErr = handlerCtx.Err()
+	}
+	outcome = observe.OutcomeSuccess
+	if observedErr != nil {
+		outcome = observe.OutcomeError
+	}
+	handlerScope.End(observe.Result{Outcome: outcome, ErrorClass: observe.Classify(observedErr)})
 	expired = handlerCtx.Err()
 	stopHandler()
 	select {
@@ -101,4 +129,10 @@ func (c *connection) request(cmd command) bool {
 		return false
 	}
 	return true
+}
+
+// telemetryForbidden isolates classification-only matching from application error panics.
+func telemetryForbidden(err error) (matched bool) {
+	defer func() { _ = recover() }()
+	return errors.Is(err, ErrForbidden)
 }

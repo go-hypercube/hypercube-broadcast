@@ -4,16 +4,16 @@ go 1.27.5
 
 require (
 	github.com/coder/websocket v1.8.16
-	github.com/go-hypercube/go-hypercube v0.0.0
+	github.com/go-hypercube/go-hypercube v0.0.0-20261230021522-fd51b11efdfc
 	github.com/go-hypercube/hypercube-auth v0.0.0
 	github.com/go-hypercube/hypercube-broadcast v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-memory v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-nats v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-redis v0.0.0
 	github.com/go-hypercube/hypercube-broadcast-valkey v0.0.0
-	github.com/go-hypercube/hypercube-cache-memory v0.1.1-0.20261228102121-4894a570f2d4
+	github.com/go-hypercube/hypercube-cache-memory v0.2.0
 	github.com/go-hypercube/hypercube-cache-sql v0.0.0
-	github.com/go-hypercube/hypercube-mail v0.0.0
+	github.com/go-hypercube/hypercube-mail v0.3.1-0.20261230021926-9c47d9194126
 	github.com/go-hypercube/hypercube-notification v0.0.0
 	github.com/go-hypercube/hypercube-queue-memory v0.0.0
 	github.com/go-hypercube/hypercube-queue-sql v0.0.0
@@ -30,7 +30,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-co-op/gocron/v2 v2.22.0 // indirect
-	github.com/go-hypercube/hypercube-sms v0.0.0 // indirect
+	github.com/go-hypercube/hypercube-sms v0.3.1-0.20261230022017-44e846be70ca // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
@@ -44,6 +44,7 @@ require (
 	github.com/leodido/go-urn v1.5.0 // indirect
 	github.com/nats-io/nkeys v0.4.16 // indirect
 	github.com/nats-io/nuid v1.0.1 // indirect
+	github.com/ngrok/sqlmw v0.0.0-20220520173518-97c9c04efc79 // indirect
 	github.com/nicksnyder/go-i18n/v2 v2.7.0 // indirect
 	github.com/pelletier/go-toml/v2 v2.4.3 // indirect
 	github.com/pquerna/otp v1.5.0 // indirect

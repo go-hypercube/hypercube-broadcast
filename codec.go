@@ -18,9 +18,17 @@ func EncodeEvent(e Event, maxBytes int) ([]byte, error) {
 	if err := e.Validate(); err != nil {
 		return nil, err
 	}
+	e.Carrier = validCarrier(e.Carrier)
 	raw, err := json.Marshal(e)
 	if err != nil {
 		return nil, safeError("encode", ErrInvalidEvent, err)
+	}
+	if len(raw) > maxBytes && len(e.Carrier) > 0 {
+		e.Carrier = nil
+		raw, err = json.Marshal(e)
+		if err != nil {
+			return nil, safeError("encode", ErrInvalidEvent, err)
+		}
 	}
 	if len(raw) > maxBytes {
 		return nil, ErrTooLarge
@@ -73,11 +81,24 @@ func DecodeEvent(raw []byte, maxBytes int) (Event, error) {
 		return Event{}, ErrInvalidEvent
 	}
 	var e Event
-	if err = json.Unmarshal(raw, &e); err != nil {
+	// The raw shadow field keeps optional metadata independent of business decoding.
+	// In particular, decoding must preserve the exact owned Data bytes.
+	wire := struct {
+		// Event receives promoted business fields, preserving normal JSON decoding.
+		*Event
+		// Carrier shadows Event.Carrier so malformed optional values cannot fail decoding.
+		Carrier json.RawMessage `json:"carrier"`
+	}{Event: &e}
+	if err = json.Unmarshal(raw, &wire); err != nil {
 		return Event{}, safeError("decode", ErrInvalidEvent, err)
+	}
+	var carrier map[string]string
+	if json.Unmarshal(wire.Carrier, &carrier) != nil {
+		carrier = nil
 	}
 	if err = e.Validate(); err != nil {
 		return Event{}, err
 	}
+	e.Carrier = validCarrier(carrier)
 	return e.Clone(), nil
 }

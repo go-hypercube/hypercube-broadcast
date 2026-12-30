@@ -101,23 +101,29 @@ func (e *Engine) receive(s *session) {
 			e.invalidate(s, err)
 			return
 		}
-		raw, err := broadcast.EncodeEvent(event, e.options.MaxEventBytes)
+		err = broadcast.ProcessEvent(s.life, e.options.Instrumentation, event, func(ctx context.Context, event broadcast.Event) error {
+			raw, err := broadcast.EncodeEvent(event, e.options.MaxEventBytes)
+			if err != nil {
+				return err
+			}
+			e.mu.Lock()
+			if e.current != s {
+				e.mu.Unlock()
+				return broadcast.ErrClosed
+			}
+			clients := make([]*Client, 0, len(e.clients))
+			for c := range e.clients {
+				clients = append(clients, c)
+			}
+			e.mu.Unlock()
+			for _, c := range clients {
+				c.enqueue(s.generation, event.Channel, raw)
+			}
+			return nil
+		})
 		if err != nil {
 			e.invalidate(s, err)
 			return
-		}
-		e.mu.Lock()
-		if e.current != s {
-			e.mu.Unlock()
-			return
-		}
-		clients := make([]*Client, 0, len(e.clients))
-		for c := range e.clients {
-			clients = append(clients, c)
-		}
-		e.mu.Unlock()
-		for _, c := range clients {
-			c.enqueue(s.generation, event.Channel, raw)
 		}
 	}
 }
