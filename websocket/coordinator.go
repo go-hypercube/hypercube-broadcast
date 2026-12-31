@@ -1,6 +1,7 @@
 package websocket
 
 import (
+	"context"
 	"time"
 
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
@@ -48,16 +49,19 @@ func (c *connection) coordinate() {
 			return
 		}
 		if ok {
-			if _, err = c.client.Check(c.ctx, &event); err != nil {
-				return
-			}
-			raw, err := broadcast.EncodeEvent(event, c.gateway.options.MaxEventBytes)
+			err = broadcast.ProcessEvent(c.ctx, c.gateway.options.Instrumentation, event, func(ctx context.Context, event broadcast.Event) (result error) {
+				ctx, finish := broadcast.StartOperation(ctx, c.gateway.options.Instrumentation, "websocket.deliver", "internal")
+				defer finish(&result)
+				if _, err := c.client.Check(ctx, &event); err != nil {
+					return err
+				}
+				data, err := broadcastFrame(event, c.gateway.options.MaxEventBytes)
+				if err != nil {
+					return err
+				}
+				return c.write(ctx, data)
+			})
 			if err != nil {
-				return
-			}
-			data := append([]byte(`{"type":"broadcast","event":`), raw...)
-			data = append(data, '}')
-			if c.write(c.ctx, data) != nil {
 				return
 			}
 			preferCommand = true

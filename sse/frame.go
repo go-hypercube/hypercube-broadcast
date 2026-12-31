@@ -9,6 +9,7 @@ import (
 )
 
 func broadcastFrame(e broadcast.Event, limit int) ([]byte, error) {
+	e.Carrier = nil
 	raw, err := broadcast.EncodeEvent(e, limit)
 	if err != nil {
 		return nil, err

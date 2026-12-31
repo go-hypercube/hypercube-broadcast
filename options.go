@@ -3,11 +3,15 @@ package broadcast
 import (
 	"reflect"
 	"time"
+
+	"github.com/go-hypercube/go-hypercube/observe"
 )
 
 // Options configures the synchronous validating service. Typed numeric zeros
 // select defaults; negative values are invalid. Publisher is required.
 type Options struct {
+	// Instrumentation receives value-only publication telemetry.
+	Instrumentation observe.Instrumentation
 	// Publisher is borrowed, context-cooperative, and safe for concurrent calls.
 	Publisher Publisher
 	// Timeout is the upper bound on each publication, including submission.
@@ -22,6 +26,8 @@ func DefaultOptions() Options { return Options{Timeout: 10 * time.Second, MaxEve
 // FanoutOptions bounds establishment, operations and aggregate session queues.
 // A timeout never becomes the lifetime of an idle subscription.
 type FanoutOptions struct {
+	// Instrumentation receives value-only backend operation telemetry.
+	Instrumentation observe.Instrumentation
 	// Namespace is a required deployment identifier, never a permission.
 	Namespace string
 	// Timeout bounds establishment, gate acquisition and backend changes.

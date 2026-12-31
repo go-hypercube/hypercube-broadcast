@@ -80,16 +80,19 @@ func (g *Gateway) serve(w http.ResponseWriter, r *http.Request, c *gateway.Clien
 			g.terminal(writer, c, receiveErr)
 			return
 		}
-		if _, err = c.Check(r.Context(), &e); err != nil {
-			g.terminal(writer, c, err)
-			return
-		}
-		frame, encodeErr := broadcastFrame(e, g.options.MaxEventBytes)
-		if encodeErr != nil {
-			g.terminal(writer, c, encodeErr)
-			return
-		}
-		if err = writer.write(frame); err != nil {
+		err = broadcast.ProcessEvent(r.Context(), g.options.Instrumentation, e, func(ctx context.Context, e broadcast.Event) (result error) {
+			ctx, finish := broadcast.StartOperation(ctx, g.options.Instrumentation, "sse.deliver", "internal")
+			defer finish(&result)
+			if _, err := c.Check(ctx, &e); err != nil {
+				return err
+			}
+			frame, err := broadcastFrame(e, g.options.MaxEventBytes)
+			if err != nil {
+				return err
+			}
+			return writer.write(frame)
+		})
+		if err != nil {
 			g.terminal(writer, c, err)
 			return
 		}

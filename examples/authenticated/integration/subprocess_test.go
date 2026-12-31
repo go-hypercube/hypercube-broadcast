@@ -82,7 +82,7 @@ func buildBinary(t *testing.T, name string) string {
 	path := filepath.Join(t.TempDir(), name)
 	ctx, cancel := context.WithTimeout(t.Context(), 60*time.Second)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", "build", "-race", "-o", path, "./cmd/"+name)
+	cmd := exec.CommandContext(ctx, "go", "build", "-buildvcs=false", "-race", "-o", path, "./cmd/"+name)
 	cmd.Dir = ".."
 	cmd.Env = append(os.Environ(), "GOTOOLCHAIN=local")
 	out := &childOutput{}

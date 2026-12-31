@@ -3,6 +3,8 @@ package gateway
 import (
 	"context"
 
+	"github.com/go-hypercube/go-hypercube/observe"
+
 	"github.com/go-hypercube/hypercube-broadcast/stream"
 )
 
@@ -28,12 +30,19 @@ func (e *Engine) healthLocked(h stream.Health) {
 func (e *Engine) healthWorker() {
 	defer e.background.Done()
 	notify := func(h stream.Health) {
+		ctx, scope := observe.Start(e.life, e.options.Instrumentation, observe.Operation{Component: "broadcast", Name: "gateway.health", Kind: observe.KindInternal})
+		scope.Event(observe.Stage{Name: string(h.State), Outcome: observe.OutcomeSuccess})
+		defer scope.End(observe.Result{Outcome: observe.OutcomeSuccess})
 		if e.options.OnHealth == nil {
 			return
 		}
-		ctx, cancel := context.WithTimeout(e.life, e.options.CallbackTimeout)
+		ctx, cancel := context.WithTimeout(ctx, e.options.CallbackTimeout)
 		defer cancel()
-		defer func() { _ = recover() }()
+		defer func() {
+			if recover() != nil {
+				scope.End(observe.Result{Outcome: observe.OutcomeError, ErrorClass: "panic"})
+			}
+		}()
 		e.options.OnHealth(ctx, h)
 	}
 	for {

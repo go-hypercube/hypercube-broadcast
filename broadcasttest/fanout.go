@@ -18,6 +18,25 @@ import (
 // must fail (not skip) when their explicit test endpoint is configured.
 func RunFanout(t *testing.T, newFanout func(*testing.T) broadcast.Fanout) {
 	t.Helper()
+	t.Run("trace_carrier_isolation", func(t *testing.T) {
+		f := ownedFanout(t, newFanout)
+		a := open(t, f, t.Context())
+		b := open(t, f, t.Context())
+		must(t, a.Subscribe(t.Context(), "room:1"))
+		must(t, b.Subscribe(t.Context(), "room:1"))
+		e := conformanceEvent()
+		e.Carrier = map[string]string{"traceparent": "parent"}
+		must(t, f.Publish(t.Context(), e))
+		e.Carrier["traceparent"] = "changed"
+		first := receive(t, a)
+		if first.Carrier["traceparent"] != "parent" {
+			t.Fatal("carrier lost or aliased publisher")
+		}
+		first.Carrier["traceparent"] = "consumer"
+		if receive(t, b).Carrier["traceparent"] != "parent" {
+			t.Fatal("carrier aliased another subscriber")
+		}
+	})
 	t.Run("pre_submission_cancellation_has_no_effect", func(t *testing.T) {
 		f := ownedFanout(t, newFanout)
 		s := open(t, f, t.Context())

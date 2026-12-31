@@ -58,7 +58,9 @@ func (c *Client) AuthenticateCommand(parent context.Context) (stream.Identity, e
 // Check performs any due all-channel recheck and, for every_event, fresh
 // authentication/event authorization immediately before this event is written.
 // Passing nil performs an idle due check. One budget bounds the complete batch.
-func (c *Client) Check(parent context.Context, event *broadcast.Event) (stream.Identity, error) {
+func (c *Client) Check(parent context.Context, event *broadcast.Event) (identity stream.Identity, result error) {
+	parent, finish := broadcast.StartOperation(parent, c.engine.options.Instrumentation, "gateway.check", "internal")
+	defer finish(&result)
 	if err := c.beginPolicy(); err != nil {
 		return stream.Identity{}, err
 	}

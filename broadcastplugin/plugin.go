@@ -16,6 +16,8 @@ import (
 // Plugin owns only its optional gateway; Service borrows the injected publisher.
 // Construction prepares validated immutable snapshots without I/O or workers.
 type Plugin struct {
+	// instrumentation supplies host defaults to preconstructed service and gateways.
+	instrumentation            *instrumentationRelay
 	socket                     *ws.Gateway
 	socketPath                 string
 	socketMiddleware           []web.Middleware
@@ -39,6 +41,24 @@ var (
 // New validates both service and optional gateway without network I/O. Preparing
 // a gateway here validates/snapshots callbacks, but creates no owned worker until Boot.
 func New(o Options) (*Plugin, error) {
+	relay := &instrumentationRelay{}
+	if o.Service.Instrumentation == nil {
+		o.Service.Instrumentation = relay
+	}
+	if o.SSE != nil {
+		value := *o.SSE
+		if value.Instrumentation == nil {
+			value.Instrumentation = relay
+		}
+		o.SSE = &value
+	}
+	if o.WebSocket != nil {
+		value := *o.WebSocket
+		if value.Instrumentation == nil {
+			value.Instrumentation = relay
+		}
+		o.WebSocket = &value
+	}
 	if o.WebSocketPath == "" {
 		o.WebSocketPath = "/broadcast/ws"
 	}
@@ -68,7 +88,7 @@ func New(o Options) (*Plugin, error) {
 	if o.SSE != nil && o.WebSocket != nil && o.Path == o.WebSocketPath {
 		return nil, broadcast.ErrInvalidOptions
 	}
-	p := &Plugin{service: service, lifetime: o.Lifetime, path: o.Path, middleware: append([]web.Middleware(nil), o.Middleware...), socketPath: o.WebSocketPath, socketMiddleware: append([]web.Middleware(nil), o.WebSocketMiddleware...), shutdownTimeout: 10 * time.Second, cancel: func() {}}
+	p := &Plugin{instrumentation: relay, service: service, lifetime: o.Lifetime, path: o.Path, middleware: append([]web.Middleware(nil), o.Middleware...), socketPath: o.WebSocketPath, socketMiddleware: append([]web.Middleware(nil), o.WebSocketMiddleware...), shutdownTimeout: 10 * time.Second, cancel: func() {}}
 	if o.SSE != nil || o.WebSocket != nil {
 		if nilContext(o.Lifetime) {
 			return nil, broadcast.ErrInvalidOptions
@@ -149,6 +169,7 @@ func (p *Plugin) Register(ctx context.Context, a *plugin.App) (*plugin.Registrat
 	if p.registered {
 		return nil, sse.ErrStarted
 	}
+	p.instrumentation.bind(a.Instrumentation())
 	plugin.Bind[*broadcast.Service](*a, p.service)
 	plugin.Bind[broadcast.Publisher](*a, p.service)
 	if p.gateway != nil {

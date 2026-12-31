@@ -53,3 +53,19 @@ func TestSSEJSONCannotInjectFrames(t *testing.T) {
 		t.Fatal("invalid ID accepted")
 	}
 }
+
+// TestFrameOmitsBackendCarrier verifies backend metadata cannot reach the browser.
+func TestFrameOmitsBackendCarrier(t *testing.T) {
+	e := event()
+	e.Carrier = map[string]string{"traceparent": "private-trace"}
+	frame, err := broadcastFrame(e, 65536)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(frame, []byte("carrier")) || bytes.Contains(frame, []byte("private-trace")) {
+		t.Fatal("backend carrier exposed")
+	}
+	if e.Carrier["traceparent"] != "private-trace" {
+		t.Fatal("frame changed backend envelope")
+	}
+}

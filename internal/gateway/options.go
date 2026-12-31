@@ -8,6 +8,8 @@ import (
 	"reflect"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/observe"
+
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	"github.com/go-hypercube/hypercube-broadcast/internal/httpgate"
 	"github.com/go-hypercube/hypercube-broadcast/stream"
@@ -17,6 +19,8 @@ import (
 // bounds registry mutations; Open receives a full session lifetime and its
 // borrowed Fanout must independently bound establishment as its contract requires.
 type Options struct {
+	// Instrumentation receives value-only gateway processing and delivery telemetry.
+	Instrumentation                                                                                     observe.Instrumentation
 	Authenticate                                                                                        stream.AuthenticateFunc
 	Authorize                                                                                           stream.AuthorizeFunc
 	CheckOrigin                                                                                         func(context.Context, *http.Request) error
