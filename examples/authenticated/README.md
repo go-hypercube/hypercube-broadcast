@@ -5,15 +5,14 @@ This isolated Go1.27.5 module uses existing Hypercube auth/session APIs and shar
 Start the workspace test services, then prepare local secrets without committing them:
 
 ```sh
-export BROADCAST_EXAMPLE_KEY="$(openssl rand -base64 32)"
+export APP_KEY="$(openssl rand -base64 32)"
 export MAIL_FROM="demo@example.com"
 export MAIL_SMTP_ADDRESS="smtp.example.com:587"
 export MAIL_SMTP_USERNAME="demo@example.com"
 read -rs MAIL_SMTP_PASSWORD
 export MAIL_SMTP_PASSWORD
 export NOTIFICATION_QUEUE_ENABLED=true
-export JOB_PAYLOAD_ACTIVE_KEY_ID=notifications-v1
-export JOB_PAYLOAD_KEYS="{\"notifications-v1\":\"$(openssl rand -base64 32)\"}"
+export APP_PREVIOUS_KEYS='[]'
 read -rs BROADCAST_EXAMPLE_PASSWORD
 export BROADCAST_EXAMPLE_PASSWORD
 
@@ -62,11 +61,11 @@ See [transport limits and deployment](../../docs/sse.md) for exact wire, options
 
 ## Independently runnable WebSocket example
 
-Keep BROADCAST_EXAMPLE_KEY and the database/app namespace shared across instances.
+Keep APP_KEY and the database/app namespace shared across instances.
 Configure a separate explicit32-byte ticket sealing key, also shared by instances:
 
 ```sh
-export BROADCAST_EXAMPLE_TICKET_KEY="$(openssl rand -base64 32)"
+export APP_PREVIOUS_KEYS='[]'
 go run ./cmd/websocket --driver redis --endpoint 127.0.0.1:16379 \
   --namespace demo --db ./demo.sqlite --seed --listen 127.0.0.1:8081
 ```
@@ -122,11 +121,10 @@ reconnects to B with a fresh ticket, and observes exactly one application state 
 No total-order or durable-delivery promise follows from those tests.
 
 Email authentication requires a mail channel, an explicitly enabled notification
-queue, and an independent job payload keyring even though registration is disabled.
+queue, and job payload encryption even though registration is disabled.
 The shared `MAIL_*`, `NOTIFICATION_*`, and `JOB_PAYLOAD_*` settings above apply to
 all server commands; SMS configuration is unnecessary. SMTP uses verified STARTTLS
-by default; set `MAIL_SMTP_IMPLICIT_TLS=true` for implicit TLS. Keep the job keyring
-separate from `BROADCAST_EXAMPLE_KEY`; protected notification jobs require encryption
+by default; set `MAIL_SMTP_IMPLICIT_TLS=true` for implicit TLS. Job encryption uses its own purpose-derived keys from `APP_KEY`; protected notification jobs require encryption
 even with `JOB_PAYLOAD_REQUIRE_ALL=false`.
 
 `Open` initializes queue tables and registers encrypted notification jobs without
@@ -141,3 +139,5 @@ Tests inject recording mail channels through typed options. Subprocess and brows
 tests use local TLS SMTP with trusted test CAs and separate test job keys. Producers
 and workers must deploy snapshot version 2 together; old development jobs are not
 migrated or replayed automatically.
+
+Application secrets use APP_KEY and APP_PREVIOUS_KEYS (a JSON array of retained Base64 master keys). Auth encryption, challenge proofs, job payloads and 30-second WebSocket tickets use separate derived purposes. Prepare a future key on all readers before promotion; keep old masters until jobs, tickets and retained auth ciphertext no longer need them.

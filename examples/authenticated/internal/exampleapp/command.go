@@ -3,7 +3,6 @@ package exampleapp
 import (
 	"context"
 	"crypto/rand"
-	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"flag"
@@ -81,13 +80,13 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 	}
 	mixedMode := o.transport == "both"
 	websocketMode = websocketMode || o.transport == "websocket" || mixedMode
-	key, err := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_KEY"))
-	if err != nil {
-		return errors.New("example: invalid key configuration")
-	}
 	life, cancelLife := context.WithCancel(parent)
 	defer cancelLife()
 	cfg, err := config.NewEnvConfig("")
+	if err != nil {
+		return err
+	}
+	masters, err := config.AppKeys(cfg)
 	if err != nil {
 		return err
 	}
@@ -95,7 +94,7 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 	if err != nil {
 		return err
 	}
-	application, err := Open(life, Options{DatabasePath: o.db, Key: key, Namespace: o.applicationNamespace, Notifications: notifications, JobPayloadEncryption: protector})
+	application, err := Open(life, Options{DatabasePath: o.db, Keys: masters, Namespace: o.applicationNamespace, Notifications: notifications, JobPayloadEncryption: protector})
 	if err != nil {
 		return err
 	}
@@ -163,11 +162,11 @@ func runServer(parent context.Context, args []string, pluginMode, websocketMode 
 
 	var tickets *Tickets
 	if websocketMode {
-		ticketKey, keyErr := base64.StdEncoding.DecodeString(os.Getenv("BROADCAST_EXAMPLE_TICKET_KEY"))
+		ticketKeys, keyErr := masters.Derive("broadcast-tickets")
 		if keyErr != nil {
-			return errors.Join(errors.New("example: invalid ticket key configuration"), cleanup())
+			return errors.Join(keyErr, cleanup())
 		}
-		tickets, err = application.NewTickets(ticketKey)
+		tickets, err = application.NewKeyTickets(ticketKeys)
 		if err != nil {
 			return errors.Join(err, cleanup())
 		}

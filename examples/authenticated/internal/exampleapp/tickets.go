@@ -16,6 +16,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
+
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
 	ws "github.com/go-hypercube/hypercube-broadcast/websocket"
 )
@@ -33,13 +35,29 @@ type (
 	Tickets struct {
 		application *Application
 		aead        cipher.AEAD
-		now         func() time.Time
-		capacity    int
+		// keys selects retained ticket encryption keys.
+		keys     appkey.Set
+		now      func() time.Time
+		capacity int
 	}
 	ticketBinding    struct{ Subject, Audience, Origin, Channels string }
 	ticketCredential struct{ token, subject string }
 	ticketContextKey struct{}
 )
+
+// NewKeyTickets constructs an exchange using application-derived rotating keys.
+func (a *Application) NewKeyTickets(keys appkey.Set) (*Tickets, error) {
+	if !keys.Valid() {
+		return nil, ErrTicket
+	}
+	key, _ := keys.Key(keys.ActiveID())
+	tickets, err := a.NewTickets(key)
+	if err != nil {
+		return nil, err
+	}
+	tickets.keys = keys
+	return tickets, nil
+}
 
 // NewTickets constructs the application-owned exchange without background work.
 func (a *Application) NewTickets(key []byte) (*Tickets, error) {
@@ -118,6 +136,10 @@ func (t *Tickets) Issue(parent context.Context, r *http.Request, channels []stri
 		return "", ErrTicket
 	}
 	sealed := t.aead.Seal(nonce, nonce, []byte(parts[1]), t.aad(binding))
+	if t.keys.Valid() {
+		id := t.keys.ActiveID()
+		sealed = append(append([]byte{byte(len(id))}, []byte(id)...), sealed...)
+	}
 	opaque := make([]byte, 32)
 	if _, err = rand.Read(opaque); err != nil {
 		return "", ErrTicket
@@ -186,10 +208,33 @@ func (t *Tickets) consume(parent context.Context, ticket, origin, path string, c
 	}
 	// Even a failed binding consumes the opaque ticket. Concurrent redemption has
 	// one transaction winner; reconnect must obtain a new exchange result.
-	if expires <= t.now().UnixMilli() || binding.Origin != origin || binding.Audience != path || binding.Channels != digest || len(sealed) < t.aead.NonceSize() {
+	aead := t.aead
+	if t.keys.Valid() {
+		if len(sealed) < 1 {
+			return invalid, ErrTicket
+		}
+		n := int(sealed[0])
+		if n < 1 || n > 64 || len(sealed) < 1+n {
+			return invalid, ErrTicket
+		}
+		key, ok := t.keys.Key(string(sealed[1 : 1+n]))
+		if !ok {
+			return invalid, ErrTicket
+		}
+		block, e := aes.NewCipher(key)
+		if e != nil {
+			return invalid, ErrTicket
+		}
+		aead, e = cipher.NewGCM(block)
+		if e != nil {
+			return invalid, ErrTicket
+		}
+		sealed = sealed[1+n:]
+	}
+	if expires <= t.now().UnixMilli() || binding.Origin != origin || binding.Audience != path || binding.Channels != digest || len(sealed) < aead.NonceSize() {
 		return invalid, ErrTicket
 	}
-	token, err := t.aead.Open(nil, sealed[:t.aead.NonceSize()], sealed[t.aead.NonceSize():], t.aad(binding))
+	token, err := aead.Open(nil, sealed[:aead.NonceSize()], sealed[aead.NonceSize():], t.aad(binding))
 	if err != nil {
 		return invalid, ErrTicket
 	}

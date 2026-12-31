@@ -98,11 +98,11 @@ func childEnv(t *testing.T, key []byte, user, password string) []string {
 	t.Helper()
 	var env []string
 	for _, item := range os.Environ() {
-		if !strings.HasPrefix(item, "BROADCAST_") && !strings.HasPrefix(item, "MAIL_") && !strings.HasPrefix(item, "NOTIFICATION_") && !strings.HasPrefix(item, "JOB_PAYLOAD_") && !strings.HasPrefix(item, "SSL_CERT_FILE=") {
+		if !strings.HasPrefix(item, "APP_KEY=") && !strings.HasPrefix(item, "APP_PREVIOUS_KEYS=") && !strings.HasPrefix(item, "BROADCAST_") && !strings.HasPrefix(item, "MAIL_") && !strings.HasPrefix(item, "NOTIFICATION_") && !strings.HasPrefix(item, "JOB_PAYLOAD_") && !strings.HasPrefix(item, "SSL_CERT_FILE=") {
 			env = append(env, item)
 		}
 	}
-	return append(env, "BROADCAST_EXAMPLE_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_EXAMPLE_TICKET_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
+	return append(env, "APP_KEY="+base64.StdEncoding.EncodeToString(key), "BROADCAST_USERNAME="+user, "BROADCAST_PASSWORD="+password)
 }
 
 func startGateway(t *testing.T, binary string, a *exampleapp.Application, driver, endpoint, namespace, user, password string, transport ...string) *gatewayProcess {
