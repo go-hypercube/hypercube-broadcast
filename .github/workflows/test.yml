@@ -46,7 +46,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/setup-go@v7
         with:
@@ -71,7 +71,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/setup-go@v7
         with:
@@ -93,7 +93,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/setup-go@v7
         with:
@@ -118,7 +118,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/setup-go@v7
         with:
@@ -160,31 +160,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-auth
-          ref: d8941afa1866e3784d4211a873ba212a5838336d
+          ref: 85a275b8e439af3b3196f2b58a9267bdaf8e8d87
           path: hypercube-auth
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-memory
+          ref: a7488ff5f8245561cf06a373e34f9852340acedc
           path: hypercube-broadcast-memory
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-redis
-          ref: 3d9e9950f6d0535bbccc9ee4745d1fa84331e027
+          ref: 1460d77e3279bc1fe65fc233bda20cdc3f7de5cc
           path: hypercube-broadcast-redis
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-valkey
-          ref: d79a101d80ba69af9d7222b69619cada8dd98b41
+          ref: d58e2fd2c8c2269038f8bfaef4e2026464165061
           path: hypercube-broadcast-valkey
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-nats
-          ref: 77a6f38f91b14d267990fcb0606970f0e5cff1a7
+          ref: 6d0da818ce1802af7e3751bbcff76bc296b87e38
           path: hypercube-broadcast-nats
       - uses: actions/checkout@v7
         with:
@@ -207,32 +208,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-memory
-          ref: f77fbb48fc0c345e36468d1c0015b96517aa1b33
+          ref: 5541abbc3ec7dbd4dc4906416c6ec53cc2c75fec
           path: hypercube-ratelimiter-memory
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-redis
-          ref: 674aee256cec44480eb87c5ead8c468040ed51e3
+          ref: ab931cf13c00438760712532ed1c6a5c3aa6ec0c
           path: hypercube-ratelimiter-redis
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-valkey
-          ref: 1d7dbd1adef7aac1005397f8814638ddefea6d4d
+          ref: e17b2111623e4aebf84a92fe4d6110cf812ecd51
           path: hypercube-ratelimiter-valkey
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-notification
-          ref: 261e80e518f77f3df8d79ca685b02b0fdeb06acc
+          ref: 78a6998e9179d9d71c497db256d1b1549c7acf83
           path: hypercube-notification
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-mail
-          ref: 9c47d9194126ec6c702a4d5815f144e594e9f7bb
+          ref: 8539b164dbb9973fab88b2606049d04e71f0619c
           path: hypercube-mail
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-sms
-          ref: 44e846be70ca0431ba0e7004f4bde2fbaf794632
+          ref: 34a64f44790cb9289c6e54786c384127c9a5ab9a
           path: hypercube-sms
       - uses: actions/checkout@v7
         with:
@@ -284,31 +285,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/go-hypercube
-          ref: fd51b11efdfc9a23b83159cac5e302a82438cb87
+          ref: 330120d09b00101417adf762725944ead25f10aa
           path: go-hypercube
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-auth
-          ref: d8941afa1866e3784d4211a873ba212a5838336d
+          ref: 85a275b8e439af3b3196f2b58a9267bdaf8e8d87
           path: hypercube-auth
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-memory
+          ref: a7488ff5f8245561cf06a373e34f9852340acedc
           path: hypercube-broadcast-memory
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-redis
-          ref: 3d9e9950f6d0535bbccc9ee4745d1fa84331e027
+          ref: 1460d77e3279bc1fe65fc233bda20cdc3f7de5cc
           path: hypercube-broadcast-redis
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-valkey
-          ref: d79a101d80ba69af9d7222b69619cada8dd98b41
+          ref: d58e2fd2c8c2269038f8bfaef4e2026464165061
           path: hypercube-broadcast-valkey
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-broadcast-nats
-          ref: 77a6f38f91b14d267990fcb0606970f0e5cff1a7
+          ref: 6d0da818ce1802af7e3751bbcff76bc296b87e38
           path: hypercube-broadcast-nats
       - uses: actions/checkout@v7
         with:
@@ -331,32 +333,32 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-memory
-          ref: f77fbb48fc0c345e36468d1c0015b96517aa1b33
+          ref: 5541abbc3ec7dbd4dc4906416c6ec53cc2c75fec
           path: hypercube-ratelimiter-memory
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-redis
-          ref: 674aee256cec44480eb87c5ead8c468040ed51e3
+          ref: ab931cf13c00438760712532ed1c6a5c3aa6ec0c
           path: hypercube-ratelimiter-redis
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-ratelimiter-valkey
-          ref: 1d7dbd1adef7aac1005397f8814638ddefea6d4d
+          ref: e17b2111623e4aebf84a92fe4d6110cf812ecd51
           path: hypercube-ratelimiter-valkey
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-notification
-          ref: 261e80e518f77f3df8d79ca685b02b0fdeb06acc
+          ref: 78a6998e9179d9d71c497db256d1b1549c7acf83
           path: hypercube-notification
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-mail
-          ref: 9c47d9194126ec6c702a4d5815f144e594e9f7bb
+          ref: 8539b164dbb9973fab88b2606049d04e71f0619c
           path: hypercube-mail
       - uses: actions/checkout@v7
         with:
           repository: go-hypercube/hypercube-sms
-          ref: 44e846be70ca0431ba0e7004f4bde2fbaf794632
+          ref: 34a64f44790cb9289c6e54786c384127c9a5ab9a
           path: hypercube-sms
       - uses: actions/checkout@v7
         with:

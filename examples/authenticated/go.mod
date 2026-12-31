@@ -4,17 +4,17 @@ go 1.27.5
 
 require (
 	github.com/coder/websocket v1.8.16
-	github.com/go-hypercube/go-hypercube v0.0.0-20261230021522-fd51b11efdfc
-	github.com/go-hypercube/hypercube-auth v0.0.0
-	github.com/go-hypercube/hypercube-broadcast v0.0.0
-	github.com/go-hypercube/hypercube-broadcast-memory v0.0.0
-	github.com/go-hypercube/hypercube-broadcast-nats v0.0.0
-	github.com/go-hypercube/hypercube-broadcast-redis v0.0.0
-	github.com/go-hypercube/hypercube-broadcast-valkey v0.0.0
+	github.com/go-hypercube/go-hypercube v0.0.0-20261230120421-330120d09b00
+	github.com/go-hypercube/hypercube-auth v0.4.1-0.20261231073008-85a275b8e439
+	github.com/go-hypercube/hypercube-broadcast v0.2.2-0.20261230120639-c1aa62cfa069
+	github.com/go-hypercube/hypercube-broadcast-memory v0.1.1-0.20261230120639-a7488ff5f824
+	github.com/go-hypercube/hypercube-broadcast-nats v0.2.1-0.20261231072730-6d0da818ce18
+	github.com/go-hypercube/hypercube-broadcast-redis v0.2.1-0.20261230120639-1460d77e3279
+	github.com/go-hypercube/hypercube-broadcast-valkey v0.2.1-0.20261230120639-d58e2fd2c8c2
 	github.com/go-hypercube/hypercube-cache-memory v0.2.0
 	github.com/go-hypercube/hypercube-cache-sql v0.0.0
-	github.com/go-hypercube/hypercube-mail v0.3.1-0.20261230021926-9c47d9194126
-	github.com/go-hypercube/hypercube-notification v0.0.0
+	github.com/go-hypercube/hypercube-mail v0.3.1-0.20261230120640-8539b164dbb9
+	github.com/go-hypercube/hypercube-notification v0.3.1-0.20261231072852-78a6998e9179
 	github.com/go-hypercube/hypercube-queue-memory v0.0.0
 	github.com/go-hypercube/hypercube-queue-sql v0.0.0
 	github.com/go-hypercube/hypercube-ratelimiter-sql v0.0.0
@@ -30,7 +30,7 @@ require (
 	github.com/coreos/go-oidc/v3 v3.21.0 // indirect
 	github.com/gabriel-vasile/mimetype v1.4.16 // indirect
 	github.com/go-co-op/gocron/v2 v2.22.0 // indirect
-	github.com/go-hypercube/hypercube-sms v0.3.1-0.20261230022017-44e846be70ca // indirect
+	github.com/go-hypercube/hypercube-sms v0.3.1-0.20261230120641-34a64f44790c // indirect
 	github.com/go-jose/go-jose/v4 v4.1.4 // indirect
 	github.com/go-playground/locales v0.14.2 // indirect
 	github.com/go-playground/universal-translator v0.18.2 // indirect
