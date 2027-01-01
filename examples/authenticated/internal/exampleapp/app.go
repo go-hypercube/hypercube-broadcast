@@ -116,8 +116,14 @@ func Open(parent context.Context, o Options) (result *Application, err error) {
 		return nil, err
 	}
 	ao := auth.DefaultOptions()
-	ao.Keys = map[string][]byte{"example": o.Key}
-	ao.ActiveKey = "example"
+	ao.EncryptionKeys, err = o.Keys.Derive("auth-encryption")
+	if err != nil {
+		return nil, err
+	}
+	ao.ProofKeys, err = o.Keys.Derive("auth-proof")
+	if err != nil {
+		return nil, err
+	}
 	ao.Sessions = a.Sessions
 	ao.Registration = false
 	ao.Notifications = a.notifications

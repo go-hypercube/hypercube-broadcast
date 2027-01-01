@@ -28,5 +28,5 @@ export async function notificationSMTP(directory){
  });
  server.on('tlsClientError',()=>{});
  await new Promise((resolve,reject)=>{server.once('error',reject);server.listen(0,'127.0.0.1',resolve);});
- return {environment:{MAIL_FROM:'sender@example.test',MAIL_SMTP_ADDRESS:`127.0.0.1:${server.address().port}`,MAIL_SMTP_IMPLICIT_TLS:'true',MAIL_SMTP_USERNAME:'',MAIL_SMTP_PASSWORD:'',SSL_CERT_FILE:cert,NOTIFICATION_QUEUE_ENABLED:'true',JOB_PAYLOAD_REQUIRE_ALL:'false',JOB_PAYLOAD_ACTIVE_KEY_ID:'browser-jobs',JOB_PAYLOAD_KEYS:JSON.stringify({'browser-jobs':randomBytes(32).toString('base64')})},async close(){for(const socket of sockets)socket.destroy();await new Promise(resolve=>server.close(resolve));}};
+ return {environment:{MAIL_FROM:'sender@example.test',MAIL_SMTP_ADDRESS:`127.0.0.1:${server.address().port}`,MAIL_SMTP_IMPLICIT_TLS:'true',MAIL_SMTP_USERNAME:'',MAIL_SMTP_PASSWORD:'',SSL_CERT_FILE:cert,NOTIFICATION_QUEUE_ENABLED:'true',JOB_PAYLOAD_REQUIRE_ALL:'false'},async close(){for(const socket of sockets)socket.destroy();await new Promise(resolve=>server.close(resolve));}};
 }

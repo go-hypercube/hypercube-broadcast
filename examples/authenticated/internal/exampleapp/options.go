@@ -8,6 +8,8 @@ import (
 	"net/http"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
+
 	"github.com/go-hypercube/go-hypercube/job/payload"
 	notification "github.com/go-hypercube/hypercube-notification"
 )
@@ -17,7 +19,9 @@ import (
 type Options struct {
 	// DatabasePath selects the shared SQLite file.
 	DatabasePath string
-	// Key protects auth state independently from queued job payloads.
+	// Keys contains the application master keyring.
+	Keys *appkey.Ring
+	// Key supplies a standalone master for direct example tests.
 	Key []byte
 	// CookieName and Namespace select shared session and storage scopes.
 	CookieName, Namespace string
@@ -40,7 +44,14 @@ func normalize(o Options) (Options, error) {
 	if o.Timeout == 0 {
 		o.Timeout = 5 * time.Second
 	}
-	if o.DatabasePath == "" || len(o.Key) != 32 || o.Timeout < 0 || (&http.Cookie{Name: o.CookieName, Value: "valid"}).Valid() != nil {
+	if o.Keys == nil {
+		var err error
+		o.Keys, err = appkey.New(o.Key)
+		if err != nil {
+			return o, err
+		}
+	}
+	if o.DatabasePath == "" || o.Timeout < 0 || (&http.Cookie{Name: o.CookieName, Value: "valid"}).Valid() != nil {
 		return o, errors.New("example: invalid application options")
 	}
 	return cloneOptions(o), nil

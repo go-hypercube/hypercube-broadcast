@@ -14,6 +14,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
+
 	"github.com/go-hypercube/hypercube-broadcast/examples/authenticated/internal/testdelivery"
 
 	broadcast "github.com/go-hypercube/hypercube-broadcast"
@@ -230,5 +232,62 @@ func TestTicketRecheckRevalidatesBearer(t *testing.T) {
 	})).ServeHTTP(httptest.NewRecorder(), handshake)
 	if !called {
 		t.Fatal("ticket not admitted")
+	}
+}
+
+// TestTicketKeyRotation preserves an outstanding ticket after promoting the master.
+func TestTicketKeyRotation(t *testing.T) {
+	a := websocketApp(t)
+	old := bytes.Repeat([]byte{5}, 32)
+	fresh := bytes.Repeat([]byte{6}, 32)
+	oldRing, err := appkey.New(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := oldRing.Derive("broadcast-tickets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	first, err := a.NewKeyTickets(keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err := appkey.New(fresh, old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err = ring.Derive("broadcast-tickets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	second, err := a.NewKeyTickets(keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ticket, err := first.Issue(t.Context(), bearerRequest(t, a), []string{"room.7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = second.consume(t.Context(), ticket, "", "/broadcast/ws", []string{"room.7"}); err != nil {
+		t.Fatal(err)
+	}
+	ticket, err = first.Issue(t.Context(), bearerRequest(t, a), []string{"room.7"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	ring, err = appkey.New(fresh)
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err = ring.Derive("broadcast-tickets")
+	if err != nil {
+		t.Fatal(err)
+	}
+	retired, err := a.NewKeyTickets(keys)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = retired.consume(t.Context(), ticket, "", "/broadcast/ws", []string{"room.7"}); err == nil {
+		t.Fatal("retired key accepted")
 	}
 }

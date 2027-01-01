@@ -5,6 +5,7 @@ import (
 	"bytes"
 	"testing"
 
+	"github.com/go-hypercube/go-hypercube/appkey"
 	"github.com/go-hypercube/go-hypercube/job/payload"
 	mail "github.com/go-hypercube/hypercube-mail"
 	"github.com/go-hypercube/hypercube-mail/mailtest"
@@ -19,7 +20,15 @@ func Options(t *testing.T) (notification.Options, *payload.Protector, *mailtest.
 	if err != nil {
 		t.Fatal(err)
 	}
-	protector, err := payload.New(payload.Options{ActiveKeyID: "test-jobs", Keys: map[string][]byte{"test-jobs": bytes.Repeat([]byte{9}, 32)}})
+	masters, err := appkey.New(bytes.Repeat([]byte("k"), 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys, err := masters.Derive("job-payload")
+	if err != nil {
+		t.Fatal(err)
+	}
+	protector, err := payload.FromKeys(keys, false)
 	if err != nil {
 		t.Fatal(err)
 	}

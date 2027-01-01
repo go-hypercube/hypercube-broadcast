@@ -3,7 +3,6 @@ package testdelivery
 import (
 	"bufio"
 	"crypto/tls"
-	"encoding/base64"
 	"encoding/pem"
 	"io"
 	"net"
@@ -120,14 +119,13 @@ func serveSMTP(conn net.Conn, messages chan<- string) {
 	}
 }
 
-// Environment configures real SMTP in child commands with independent test job keys.
+// Environment configures real SMTP without overriding the child application master.
 func Environment(t *testing.T) ([]string, <-chan string) {
 	t.Helper()
 	address, ca, messages := SMTP(t)
 	return []string{
 		"MAIL_FROM=sender@example.test", "MAIL_SMTP_ADDRESS=" + address,
 		"MAIL_SMTP_IMPLICIT_TLS=true", "SSL_CERT_FILE=" + ca,
-		"NOTIFICATION_QUEUE_ENABLED=true", "JOB_PAYLOAD_ACTIVE_KEY_ID=test-jobs",
-		`JOB_PAYLOAD_KEYS={"test-jobs":"` + base64.StdEncoding.EncodeToString([]byte(strings.Repeat("\x09", 32))) + `"}`,
+		"NOTIFICATION_QUEUE_ENABLED=true",
 	}, messages
 }
